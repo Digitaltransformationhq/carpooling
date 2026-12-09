@@ -1,9 +1,10 @@
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router";
-import { BadgeCheck, Mail, Phone, User as UserIcon, Loader2 } from "lucide-react";
+import { BadgeCheck, Mail, Phone, User as UserIcon } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { fetchProfile, updateProfile } from "../data/profiles";
-import { btn } from "../lib/ui";
+import { btn, field, label } from "../lib/ui";
+import { LogoLoader } from "./LogoLoader";
 
 /**
  * Shown once, over whatever page a member lands on, the first time they sign in
@@ -81,96 +82,96 @@ export function CompleteProfileModal() {
     }
   };
 
+  const input = `${field} pl-10`;
+  const icon = "absolute left-3.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground";
+
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 px-4 py-8 overflow-y-auto">
-      <div className="w-full max-w-md bg-card border border-primary rounded-2xl shadow-xl p-6 md:p-8">
-        <div className="flex flex-col items-center text-center mb-6">
-          <div className="bg-primary/15 text-primary p-3 rounded-xl mb-3">
-            <BadgeCheck className="w-7 h-7" />
-          </div>
-          <h2 className="text-2xl font-bold">Complete your profile</h2>
-          <p className="text-muted-foreground text-sm mt-1">
-            Welcome! Add your CA details to finish setting up your account.
+    <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/75 px-4 py-8 overflow-y-auto">
+      <div className="w-full max-w-[440px] my-auto overflow-hidden rounded-lg border border-ink bg-card shadow-[0_24px_60px_-20px_rgba(0,0,0,0.55)]">
+        <div className="asphalt px-7 pt-7 pb-6">
+          <p className="tnum text-[13px] font-bold text-white/55">
+            One last step
+          </p>
+          <h2 className="mt-4 text-[28px] font-black tracking-[-0.03em] text-paper">
+            Add your CA details
+          </h2>
+          <p className="mt-1.5 text-white/60">
+            Your ICAI membership ID is what keeps this carpool members-only.
           </p>
         </div>
+        <div className="lane" aria-hidden="true" />
 
-        {error && (
-          <div className="mb-4 text-sm bg-red-50 border border-red-200 text-red-700 rounded-lg p-3">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="space-y-4">
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Membership ID</label>
-            <div className="relative">
-              <BadgeCheck className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
-                type="text"
-                value={form.membership_id}
-                onChange={(e) => setForm({ ...form, membership_id: e.target.value })}
-                placeholder="e.g. 123456"
-                required
-                className="w-full pl-10 pr-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-              />
+        <div className="p-7">
+          {error && (
+            <div className="mb-4 rounded-md border-l-4 border-destructive bg-destructive/8 p-3 text-sm text-destructive">
+              {error}
             </div>
-          </div>
+          )}
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Full name</label>
-            <div className="relative">
-              <UserIcon className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
-                type="text"
-                value={form.full_name}
-                onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                placeholder="Your name"
-                required
-                className="w-full pl-10 pr-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-              />
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div>
+              <label className={label}>ICAI membership ID</label>
+              <div className="relative">
+                <BadgeCheck className={icon} />
+                <input
+                  type="text"
+                  value={form.membership_id}
+                  onChange={(e) => setForm({ ...form, membership_id: e.target.value })}
+                  placeholder="e.g. 123456"
+                  inputMode="numeric"
+                  required
+                  className={`${input} tnum `}
+                />
+              </div>
             </div>
-          </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Email</label>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
-                type="email"
-                value={email}
-                disabled
-                className="w-full pl-10 pr-4 py-2.5 border rounded-lg bg-muted/50 text-muted-foreground cursor-not-allowed"
-              />
+            <div>
+              <label className={label}>Full name</label>
+              <div className="relative">
+                <UserIcon className={icon} />
+                <input
+                  type="text"
+                  value={form.full_name}
+                  onChange={(e) => setForm({ ...form, full_name: e.target.value })}
+                  placeholder="Your name"
+                  required
+                  className={input}
+                />
+              </div>
             </div>
-            <p className="text-xs text-muted-foreground">Fetched from your account.</p>
-          </div>
 
-          <div className="space-y-1.5">
-            <label className="text-sm font-medium">Mobile number</label>
-            <div className="relative">
-              <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <input
-                type="tel"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                placeholder="+91 98765 43210"
-                required
-                pattern="[0-9+\-\s()]{7,}"
-                title="Enter a valid mobile number"
-                className="w-full pl-10 pr-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-              />
+            <div>
+              <label className={label}>Email</label>
+              <div className="relative">
+                <Mail className={icon} />
+                <input type="email" value={email} disabled className={input} />
+              </div>
+              <p className="mt-1.5 text-xs text-muted-foreground">From your account.</p>
             </div>
-          </div>
 
-          <button
-            type="submit"
-            disabled={saving}
-            className={`${btn("primary", "lg")} w-full`}
-          >
-            {saving && <Loader2 className="w-4 h-4 animate-spin" />}
-            {saving ? "Saving…" : "Save and continue"}
-          </button>
-        </form>
+            <div>
+              <label className={label}>Mobile number</label>
+              <div className="relative">
+                <Phone className={icon} />
+                <input
+                  type="tel"
+                  value={form.phone}
+                  onChange={(e) => setForm({ ...form, phone: e.target.value })}
+                  placeholder="+91 98xxx xxxxx"
+                  required
+                  pattern="[0-9+\-\s()]{7,}"
+                  title="Enter a valid mobile number"
+                  className={input}
+                />
+              </div>
+            </div>
+
+            <button type="submit" disabled={saving} className={`${btn("primary", "lg")} w-full !mt-6`}>
+              {saving && <LogoLoader tone="current" size={18} label="" />}
+              {saving ? "Saving…" : "Save and continue"}
+            </button>
+          </form>
+        </div>
       </div>
     </div>
   );

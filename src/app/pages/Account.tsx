@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Navigate, useNavigate } from "react-router";
+import { useNavigate } from "react-router";
 import { Camera, Award, Car, MapPin, LogOut, BadgeCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -11,15 +11,14 @@ import {
 import { fetchUserStats, type UserStats } from "../data/account";
 import { RideAlertsSettings } from "../components/RideAlerts";
 import { Avatar } from "../components/Avatar";
-import { btn } from "../lib/ui";
+import { btn, field, label } from "../lib/ui";
+import { PageHead } from "../components/Road";
+import { PageLoader } from "../components/LogoLoader";
+import { ToLogin } from "./Login";
+import { notifyError } from "../components/Feedback";
 
-// One filled field style for the form, matching the hero search card and the
-// admin form rather than the default bordered inputs.
-const accountField =
-  "w-full py-2.5 px-4 text-sm bg-muted/40 border border-transparent rounded-xl " +
-  "placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 " +
-  "focus:ring-primary/60 focus:bg-card transition-colors";
-const accountLabel = "block text-xs font-medium text-muted-foreground mb-1.5";
+const accountField = field;
+const accountLabel = label;
 
 export function Account() {
   const navigate = useNavigate();
@@ -71,18 +70,16 @@ export function Account() {
 
   if (configured && loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-muted-foreground">
-        Loading…
-      </div>
+      <PageLoader className="min-h-screen" />
     );
   }
   if (configured && !authUser) {
-    return <Navigate to="/login" replace />;
+    return <ToLogin />;
   }
 
   const displayName =
-    form.full_name || profile?.full_name || authUser?.email?.split("@")[0] || "Aarav Sharma";
-  const email = authUser?.email || "aarav.sharma@email.com";
+    form.full_name || profile?.full_name || authUser?.email?.split("@")[0] || "Your name";
+  const email = authUser?.email || "";
   const memberSince = authUser?.created_at
     ? new Date(authUser.created_at).toLocaleDateString(undefined, { month: "long", year: "numeric" })
     : "January 2024";
@@ -97,7 +94,7 @@ export function Account() {
       setAvatarUrl(url);
       refreshProfile();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not upload photo");
+      notifyError(err, "Could not upload photo");
     } finally {
       setUploading(false);
       e.target.value = "";
@@ -151,93 +148,105 @@ export function Account() {
     },
   ];
 
+  const pts = authProfile?.points ?? stats.points;
+
   return (
-    <div className="min-h-screen bg-muted/30 py-8">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <h1 className="mb-6 text-3xl font-bold tracking-tight">Your account</h1>
+    <div className="mx-auto max-w-5xl px-4 pt-10 pb-20 sm:px-6 lg:px-8">
+      <PageHead
+        title="Your account"
+        actions={
+          <button onClick={handleSignOut} className={btn("secondary", "sm")}>
+            <LogOut className="h-4 w-4" />
+            Log out
+          </button>
+        }
+      />
 
-        {/* Two columns so identity and settings sit side by side instead of
-            stacking into one long scroll. Deliberately NOT sticky — pinning
-            the left panel makes the page feel like two separate scroll
-            regions. The whole page scrolls as one. */}
-        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
-          {/* ---------- identity ---------- */}
-          <aside className="rounded-2xl border border-border/60 bg-card p-6 shadow-sm">
-            <div className="flex flex-col items-center text-center">
-              <div className="relative h-24 w-24 shrink-0">
-                <Avatar src={avatarUrl} name={displayName} className="h-24 w-24" />
-                <button
-                  type="button"
-                  onClick={() => fileInputRef.current?.click()}
-                  disabled={uploading}
-                  aria-label="Change photo"
-                  className="absolute bottom-0 right-0 flex h-8 w-8 items-center justify-center rounded-full border-2 border-card bg-primary transition-colors hover:bg-primary/90 disabled:opacity-60"
-                >
-                  <Camera className="h-4 w-4 text-primary-foreground" />
-                </button>
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  accept="image/*"
-                  className="hidden"
-                  onChange={handlePhotoChange}
-                />
-                {uploading && (
-                  <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/40 text-xs text-white">
-                    …
-                  </div>
-                )}
-              </div>
-
-              <h2 className="mt-4 w-full truncate text-lg font-semibold" title={displayName}>
-                {displayName}
-              </h2>
-              {verified && (
-                <span className="mt-1.5 inline-flex items-center gap-1 rounded-full bg-primary/15 px-2.5 py-0.5 text-[11px] font-semibold text-foreground">
-                  <BadgeCheck className="h-3.5 w-3.5 text-primary" />
-                  Verified
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[340px_minmax(0,1fr)]">
+          {/* ---------- membership card ---------- */}
+          <aside className="space-y-4">
+            <div className="asphalt overflow-hidden rounded-lg">
+              <div className="flex items-center justify-between px-5 pt-5">
+                <span className="text-sm font-extrabold tracking-[-0.02em]">
+                  CA<span className="text-white/50">Commute</span>
                 </span>
-              )}
-              <p className="mt-2 text-xs text-muted-foreground">Member since {memberSince}</p>
+                <span className="text-xs font-bold text-white/50">Member card</span>
+              </div>
+              <div className="flex items-center gap-4 px-5 pt-6 pb-5">
+                <div className="relative h-20 w-20 shrink-0">
+                  <Avatar src={avatarUrl} name={displayName} className="h-20 w-20 ring-2 ring-sign" />
+                  <button
+                    type="button"
+                    onClick={() => fileInputRef.current?.click()}
+                    disabled={uploading}
+                    aria-label="Change photo"
+                    className="absolute -bottom-1 -right-1 flex h-8 w-8 items-center justify-center rounded-md border-2 border-asphalt bg-sign text-ink transition-colors hover:bg-sign-deep disabled:opacity-60"
+                  >
+                    <Camera className="h-4 w-4" />
+                  </button>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handlePhotoChange}
+                  />
+                  {uploading && (
+                    <div className="absolute inset-0 flex items-center justify-center rounded-full bg-black/50 text-xs text-white">
+                      …
+                    </div>
+                  )}
+                </div>
+                <div className="min-w-0">
+                  <h2 className="truncate text-xl text-paper" title={displayName}>
+                    {displayName}
+                  </h2>
+                  <p className="mt-1 text-sm text-white/60 tnum">
+                    ICAI {form.membership_id || "—"}
+                  </p>
+                  {verified && (
+                    <span className="mt-2 inline-flex items-center gap-1 text-xs font-bold text-sign">
+                      <BadgeCheck className="h-3.5 w-3.5" />
+                      Verified email
+                    </span>
+                  )}
+                </div>
+              </div>
+              <div className="lane" aria-hidden="true" />
+              <div className="flex items-end justify-between px-5 py-4">
+                <div>
+                  <p className="text-xs font-bold text-white/50">Member since</p>
+                  <p className="font-bold">{memberSince}</p>
+                </div>
+                <div className="text-right">
+                  <p className="text-xs font-bold text-white/50">Points</p>
+                  <p className="text-3xl font-black leading-none text-sign tnum">{pts}</p>
+                </div>
+              </div>
             </div>
 
-            {/* Labelled rows, not three columns — "Rides as Passenger" would
-                squash to two cramped lines in a 320px panel. */}
-            <dl className="mt-6 space-y-1 border-t border-border/60 pt-4">
-              {stat.map((s) => (
-                <div key={s.label} className="flex items-center justify-between gap-3 py-1.5">
-                  <dt className="flex items-center gap-2 text-sm text-muted-foreground">
-                    <s.icon
-                      className={`h-4 w-4 ${s.accent ? "text-primary" : "text-muted-foreground"}`}
-                    />
-                    {s.label}
+            <dl className="grid grid-cols-2 overflow-hidden rounded-lg border border-border bg-card">
+              {stat.slice(0, 2).map((s, i) => (
+                <div key={s.label} className={`px-5 py-4 ${i > 0 ? "border-l border-border" : ""}`}>
+                  <dt className="text-[13px] font-bold text-muted-foreground">
+                    {i === 0 ? "Drove" : "Rode along"}
                   </dt>
-                  <dd className={`text-base font-bold ${s.accent ? "text-primary" : ""}`}>
-                    {s.value}
-                  </dd>
+                  <dd className="mt-0.5 text-2xl font-black tnum">{s.value}</dd>
                 </div>
               ))}
             </dl>
-
-            <p className="mt-3 rounded-lg bg-muted/50 p-3 text-[11px] leading-relaxed text-muted-foreground">
-              Earn <span className="font-semibold text-foreground">2 points</span> when a ride you
-              drove is completed, and{" "}
-              <span className="font-semibold text-foreground">1 point</span> for each completed ride
-              you join.
+            <p className="px-1 text-xs leading-relaxed text-muted-foreground">
+              +2 points when a ride you drove is completed with riders, +1 for each completed
+              ride you join.
             </p>
-
-            <button onClick={handleSignOut} className={`${btn("danger", "sm")} mt-4 w-full`}>
-              <LogOut className="h-4 w-4" />
-              Log out
-            </button>
           </aside>
 
           {/* ---------- settings ---------- */}
           <div className="space-y-6">
             <RideAlertsSettings />
 
-            <div className="rounded-2xl border border-border/60 bg-card p-6 shadow-sm md:p-8">
-              <h2 className="text-lg font-semibold">Edit profile</h2>
+            <div className="rounded-lg border border-border bg-card p-6 md:p-8">
+              <h2 className="text-xl">Profile details</h2>
               <p className="mt-1 text-sm text-muted-foreground">
                 Your name and photo appear on rides you publish.
               </p>
@@ -251,7 +260,7 @@ export function Account() {
                     type="text"
                     value={form.membership_id}
                     onChange={(e) => setForm({ ...form, membership_id: e.target.value })}
-                    placeholder="e.g. 123456"
+                    placeholder="Enter your ICAI membership number"
                     className={accountField}
                   />
                 </div>
@@ -261,7 +270,7 @@ export function Account() {
                     type="text"
                     value={form.full_name}
                     onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-                    placeholder="Your name"
+                    placeholder="Enter your full name"
                     className={accountField}
                   />
                 </div>
@@ -271,7 +280,7 @@ export function Account() {
                     type="tel"
                     value={form.phone}
                     onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                    placeholder="+91 98765 43210"
+                    placeholder="Enter your mobile number"
                     className={accountField}
                   />
                 </div>
@@ -280,20 +289,21 @@ export function Account() {
                   <input
                     type="email"
                     value={email}
+                    placeholder="Your sign-in email"
                     disabled
                     className={`${accountField} cursor-not-allowed opacity-70`}
                   />
-                  <p className="mt-1 text-[11px] text-muted-foreground">
+                  <p className="mt-1 text-xs text-muted-foreground">
                     Your login email can't be changed here.
                   </p>
                 </div>
               </div>
 
-              <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-border/60 pt-5">
+              <div className="mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-border pt-5">
                 {savedMsg && (
                   <p
                     className={`mr-auto text-sm ${
-                      savedMsg === "Profile saved!" ? "text-green-600" : "text-red-600"
+                      savedMsg === "Profile saved!" ? "text-go" : "text-destructive"
                     }`}
                   >
                     {savedMsg}
@@ -305,7 +315,6 @@ export function Account() {
               </div>
             </div>
           </div>
-        </div>
       </div>
     </div>
   );

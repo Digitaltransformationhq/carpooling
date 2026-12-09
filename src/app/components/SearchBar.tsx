@@ -1,13 +1,26 @@
 import { useState } from "react";
 import { useNavigate } from "react-router";
-import { MapPin, Calendar, Users, Search, LocateFixed, Loader2, Minus, Plus } from "lucide-react";
+import { Search, LocateFixed, Minus, Plus } from "lucide-react";
 import { detectCurrentLocation, type LatLng } from "../lib/geo";
 import { PlaceAutocomplete } from "./PlaceAutocomplete";
 import { EventDatePicker } from "./EventDatePicker";
 import { btn } from "../lib/ui";
+import { LogoLoader } from "./LogoLoader";
+import { notify, notifyError } from "./Feedback";
+
+export interface SearchValues {
+  from: string;
+  to: string;
+  date: string;
+  passengers: number;
+  fromCoords: LatLng | null;
+  toCoords: LatLng | null;
+}
 
 interface SearchBarProps {
   variant?: "hero" | "compact";
+  /** Start filled in — the results page passes the search you just ran. */
+  initial?: Partial<SearchValues>;
 }
 
 // Rides carry at most 6 seats (see PublishRide), so searching for more than
@@ -15,17 +28,19 @@ interface SearchBarProps {
 const MIN_PASSENGERS = 1;
 const MAX_PASSENGERS = 6;
 
-export function SearchBar({ variant = "hero" }: SearchBarProps) {
+export function SearchBar({ variant = "hero", initial }: SearchBarProps) {
   const navigate = useNavigate();
-  const [from, setFrom] = useState("");
-  const [to, setTo] = useState("");
-  const [date, setDate] = useState("");
-  const [passengers, setPassengers] = useState("1");
+  const [from, setFrom] = useState(initial?.from ?? "");
+  const [to, setTo] = useState(initial?.to ?? "");
+  const [date, setDate] = useState(initial?.date ?? "");
+  const [passengers, setPassengers] = useState(
+    String(Math.min(MAX_PASSENGERS, Math.max(MIN_PASSENGERS, initial?.passengers || 1)))
+  );
   const [locating, setLocating] = useState(false);
   // Exact coordinates of the picked places, so route-corridor matching uses
   // the precise point (not a re-geocode of the text label).
-  const [fromCoords, setFromCoords] = useState<LatLng | null>(null);
-  const [toCoords, setToCoords] = useState<LatLng | null>(null);
+  const [fromCoords, setFromCoords] = useState<LatLng | null>(initial?.fromCoords ?? null);
+  const [toCoords, setToCoords] = useState<LatLng | null>(initial?.toCoords ?? null);
   // `passengers` stays a string (it goes straight into the query string);
   // this is the clamped number the stepper reads and writes.
   const seatCount = Math.min(
@@ -46,13 +61,13 @@ export function SearchBar({ variant = "hero" }: SearchBarProps) {
       setFrom(label);
       setFromCoords(coords);
       if (accuracy > 1000) {
-        alert(
-          `Your location was only accurate to ~${Math.round(accuracy / 1000)} km ` +
-            `(this device has no GPS). Please double-check or edit the "From" field.`
+        notify(
+          `Your location is only accurate to about ${Math.round(accuracy / 1000)} km on this device. ` +
+            `Please check the "From" field.`
         );
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not determine your location");
+      notifyError(err, "Could not determine your location");
     } finally {
       setLocating(false);
     }
@@ -77,178 +92,130 @@ export function SearchBar({ variant = "hero" }: SearchBarProps) {
     navigate(`/search?${params.toString()}`);
   };
 
-  if (variant === "compact") {
-    return (
-      <form onSubmit={handleSearch} className="bg-card border border-primary rounded-lg shadow-lg p-4">
-        <div className="flex flex-col sm:flex-row gap-3">
-          <div className="flex-1 relative">
-            <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground z-10" />
-            <PlaceAutocomplete
-              placeholder="From"
-              value={from}
-              onChange={(t) => {
-                setFrom(t);
-                setFromCoords(null);
-              }}
-              onSelect={({ label, coords }) => {
-                setFrom(label);
-                setFromCoords(coords);
-              }}
-              className="w-full pl-10 pr-10 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-            <button
-              type="button"
-              onClick={handleDetectLocation}
-              disabled={locating}
-              title="Use my current location"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-primary hover:bg-primary/10 rounded disabled:opacity-60"
-            >
-              {locating ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <LocateFixed className="w-4 h-4" />
-              )}
-            </button>
-          </div>
-          <div className="flex-1 relative">
-            <MapPin className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-muted-foreground z-10" />
-            <PlaceAutocomplete
-              placeholder="To"
-              value={to}
-              onChange={(t) => {
-                setTo(t);
-                setToCoords(null);
-              }}
-              onSelect={({ label, coords }) => {
-                setTo(label);
-                setToCoords(coords);
-              }}
-              className="w-full pl-10 pr-4 py-2 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-            />
-          </div>
-          <button type="submit" className={btn("primary")}>
-            <Search className="w-5 h-5" />
-            <span>Search</span>
-          </button>
-        </div>
-      </form>
-    );
-  }
-
-  // slick filled-field style shared across every input in the hero search card
-  const field =
-    "w-full py-3 px-4 text-sm bg-muted/40 border border-transparent rounded-xl " +
-    "placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 " +
-    "focus:ring-primary/60 focus:bg-card focus:border-transparent transition-colors";
-  const labelClass =
-    "text-xs font-medium text-muted-foreground flex items-center gap-1.5 px-0.5";
   const stepperButton =
-    "w-8 h-8 shrink-0 rounded-lg bg-card text-foreground ring-1 ring-black/[0.06] shadow-sm " +
-    "flex items-center justify-center transition-colors hover:bg-accent " +
-    "disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-card";
+    "flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border-strong " +
+    "text-ink transition-colors hover:border-ink hover:bg-sign disabled:opacity-35 disabled:hover:bg-transparent";
+
+  const big = variant === "hero";
+  // Borderless inputs inside the bar's segments — the bar itself is the field.
+  const seg =
+    "w-full bg-transparent border-0 p-0 text-[16px] font-bold text-ink placeholder:font-normal " +
+    "placeholder:text-muted-foreground/80 focus:outline-none";
+  const cell =
+    "relative min-w-0 px-4 py-3 transition-colors focus-within:bg-sign/15 " +
+    (big ? "md:py-4" : "");
+  const cap = "block tnum text-xs font-semibold text-muted-foreground mb-1";
 
   return (
     <form
       onSubmit={handleSearch}
-      className="search-glow bg-card/95 backdrop-blur-xl border border-border/60 ring-1 ring-black/5 rounded-3xl shadow-[0_30px_60px_-12px_rgba(0,0,0,0.35),0_12px_24px_-10px_rgba(0,0,0,0.25)] p-5 md:p-7 max-w-4xl mx-auto"
+      className="rounded-lg border-2 border-ink bg-card text-ink shadow-[0_18px_40px_-24px_rgba(0,0,0,0.6)]"
     >
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 md:gap-4 mb-5">
-        <div className="space-y-1.5">
-          <label className={labelClass}>
-            <MapPin className="w-3.5 h-3.5" />
-            Leaving from
-          </label>
-          <div className="relative">
-            <PlaceAutocomplete
-              placeholder="City or address"
-              value={from}
-              onChange={(t) => {
-                setFrom(t);
-                setFromCoords(null);
-              }}
-              onSelect={({ label, coords }) => {
-                setFrom(label);
-                setFromCoords(coords);
-              }}
-              className={`${field} pr-10`}
-              required
-            />
+      <div className="grid grid-cols-1 divide-y divide-border md:grid-cols-[1.25fr_1.25fr_1fr_auto_auto] md:divide-y-0 md:divide-x">
+        <div className={`${cell} rounded-t-[6px] md:rounded-l-[6px] md:rounded-tr-none`}>
+          <label className={cap}>From</label>
+          <div className="flex items-center gap-2">
+            <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-full border-[3px] border-ink" />
+            <div className="min-w-0 flex-1">
+              <PlaceAutocomplete
+                placeholder="Pickup area or address"
+                value={from}
+                onChange={(t) => {
+                  setFrom(t);
+                  setFromCoords(null);
+                }}
+                onSelect={({ label, coords }) => {
+                  setFrom(label);
+                  setFromCoords(coords);
+                }}
+                className={seg}
+                required={big}
+              />
+            </div>
             <button
               type="button"
               onClick={handleDetectLocation}
               disabled={locating}
               title="Use my current location"
-              className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-primary hover:bg-primary/10 rounded-lg disabled:opacity-60 z-10"
+              aria-label="Use my current location"
+              className="-mr-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-md text-ink-2 hover:bg-sign disabled:opacity-60"
             >
-              {locating ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                <LocateFixed className="w-4 h-4" />
-              )}
+              {locating ? <LogoLoader tone="current" size={16} /> : <LocateFixed className="h-4 w-4" />}
             </button>
           </div>
         </div>
 
-        <div className="space-y-1.5">
-          <label className={labelClass}>
-            <MapPin className="w-3.5 h-3.5" />
-            Going to
-          </label>
-          <PlaceAutocomplete
-            placeholder="City or address"
-            value={to}
-            onChange={setTo}
-            onSelect={({ label }) => setTo(label)}
-            className={field}
-            required
+        <div className={cell}>
+          <label className={cap}>To</label>
+          <div className="flex items-center gap-2">
+            <span aria-hidden="true" className="h-3 w-3 shrink-0 rounded-[2px] bg-ink" />
+            <div className="min-w-0 flex-1">
+              <PlaceAutocomplete
+                placeholder="Office, client, venue…"
+                value={to}
+                onChange={(t) => {
+                  setTo(t);
+                  setToCoords(null);
+                }}
+                onSelect={({ label, coords }) => {
+                  setTo(label);
+                  setToCoords(coords);
+                }}
+                className={seg}
+                required={big}
+              />
+            </div>
+          </div>
+        </div>
+
+        <div className={cell}>
+          <label className={cap}>Date</label>
+          <EventDatePicker
+            value={date}
+            onChange={setDate}
+            min={minDate}
+            placeholder="Any day"
+            className={`${seg} h-6`}
           />
         </div>
 
-        <div className="space-y-1.5">
-          <label className={labelClass}>
-            <Calendar className="w-3.5 h-3.5" />
-            Date
-          </label>
-          <EventDatePicker value={date} onChange={setDate} min={minDate} className={field} />
-        </div>
-
-        <div className="space-y-1.5">
-          <label className={labelClass}>
-            <Users className="w-3.5 h-3.5" />
-            Passengers
-          </label>
-          {/* Stepper rather than a select — one tap per seat, and it keeps the
-              same 44px height as the fields beside it so the row stays even. */}
-          <div className="flex items-center justify-between gap-2 w-full p-1.5 bg-muted/40 border border-transparent rounded-xl">
+        <div className={`${cell} md:w-[9.5rem]`}>
+          <label className={cap}>Seats</label>
+          <div className="flex items-center justify-between gap-2">
             <button
               type="button"
               onClick={() => setPassengers(String(Math.max(MIN_PASSENGERS, seatCount - 1)))}
               disabled={seatCount <= MIN_PASSENGERS}
-              aria-label="Fewer passengers"
+              aria-label="Fewer seats"
               className={stepperButton}
             >
-              <Minus className="w-4 h-4" />
+              <Minus className="h-3.5 w-3.5" strokeWidth={3} />
             </button>
-            <span className="text-sm font-medium select-none" aria-live="polite">
-              {seatCount} {seatCount === 1 ? "passenger" : "passengers"}
+            <span className="tnum text-[17px] font-bold " aria-live="polite">
+              {seatCount}
             </span>
             <button
               type="button"
               onClick={() => setPassengers(String(Math.min(MAX_PASSENGERS, seatCount + 1)))}
               disabled={seatCount >= MAX_PASSENGERS}
-              aria-label="More passengers"
+              aria-label="More seats"
               className={stepperButton}
             >
-              <Plus className="w-4 h-4" />
+              <Plus className="h-3.5 w-3.5" strokeWidth={3} />
             </button>
           </div>
         </div>
-      </div>
 
-      <button type="submit" className={`${btn("primary", "lg")} w-full`}>
-        <Search className="w-5 h-5" />
-        <span>Search for rides</span>
-      </button>
+        <div className="p-2 md:flex md:items-stretch">
+          <button
+            type="submit"
+            className={`${btn("primary", big ? "lg" : "md")} h-full w-full md:min-w-[9rem] md:w-auto`}
+          >
+            <Search className="h-5 w-5" strokeWidth={2.5} />
+            Search
+          </button>
+        </div>
+      </div>
     </form>
   );
 }

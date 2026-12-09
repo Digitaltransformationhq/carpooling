@@ -38,8 +38,8 @@ export default defineConfig({
         short_name: "CACommute",
         description:
           "Your pick of rides at low prices. Search, book and publish carpool rides.",
-        theme_color: "#030213",
-        background_color: "#ffffff",
+        theme_color: "#1c1b17",
+        background_color: "#f4f2ec",
         display: "standalone",
         orientation: "portrait",
         scope: "/",

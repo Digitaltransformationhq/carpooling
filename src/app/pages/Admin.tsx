@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Navigate } from "react-router";
-import { CalendarPlus, Trash2, Loader2, ShieldAlert, Clock, MapPin, Pencil, X } from "lucide-react";
+import { CalendarPlus, Trash2, ShieldAlert, Clock, MapPin, Pencil, X } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { fetchProfile } from "../data/profiles";
 import {
@@ -14,22 +14,18 @@ import { PlaceAutocomplete } from "../components/PlaceAutocomplete";
 import { EventDatePicker } from "../components/EventDatePicker";
 import { AdminRides } from "../components/AdminRides";
 import { EmptyState } from "../components/EmptyState";
-import { btn } from "../lib/ui";
+import { btn, field, label } from "../lib/ui";
+import { PageHead } from "../components/Road";
+import { LogoLoader, PageLoader } from "../components/LogoLoader";
+import { todayIndia } from "../lib/format";
+import { confirmAction, notifyError } from "../components/Feedback";
 
 // One filled field style for the whole form, matching the hero search card
 // rather than the default bordered inputs.
-const adminField =
-  "w-full py-2.5 px-4 text-sm bg-muted/40 border border-transparent rounded-xl " +
-  "placeholder:text-muted-foreground/70 focus:outline-none focus:ring-2 " +
-  "focus:ring-primary/60 focus:bg-card transition-colors";
-const adminLabel = "block text-xs font-medium text-muted-foreground mb-1.5";
+const adminField = field;
+const adminLabel = label;
 
-function todayLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
+const todayLocal = todayIndia;
 
 function prettyDate(iso: string): string {
   const [y, m, d] = iso.split("-").map(Number);
@@ -75,9 +71,7 @@ export function Admin() {
 
   if (loading || (user && checking)) {
     return (
-      <div className="min-h-screen flex items-center justify-center text-muted-foreground">
-        Loading…
-      </div>
+      <PageLoader className="min-h-screen" />
     );
   }
   if (!user) return <Navigate to="/admin/login" replace />;
@@ -154,13 +148,14 @@ export function Admin() {
   };
 
   const handleDelete = async (id: string) => {
-    if (!window.confirm("Delete this event?")) return;
+    const ok = await confirmAction({ title: "Delete this event?", confirmLabel: "Delete event", danger: true });
+    if (!ok) return;
     try {
       await deleteEvent(id);
       if (editingId === id) cancelEdit(); // don't leave the form editing a gone event
       loadEvents();
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not delete event");
+      notifyError(err, "Could not delete event");
     }
   };
 
@@ -169,24 +164,20 @@ export function Admin() {
   const todayStr = todayLocal();
 
   return (
-    <div className="min-h-screen bg-muted/30 py-10">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center gap-3 mb-8">
-          <div className="inline-flex items-center justify-center w-12 h-12 bg-primary/10 rounded-full">
-            <CalendarPlus className="w-6 h-6 text-primary" />
-          </div>
-          <div className="min-w-0">
-            <h1 className="text-3xl font-bold">Admin</h1>
-            <p className="text-muted-foreground">
-              {tab === "events"
-                ? "Publish forthcoming events — they appear on the Forthcoming Events page and date pickers."
-                : "Moderate published rides and see who has booked a seat."}
-            </p>
-          </div>
-        </div>
+    <div className="pb-20">
+      <div className="max-w-5xl mx-auto px-4 pt-10 sm:px-6 lg:px-8">
+        <PageHead
+          eyebrow="Admin"
+          title={tab === "events" ? "Events" : "Rides"}
+          sub={
+            tab === "events"
+              ? "Publish member events — they show on the Events page and as dots on every date picker."
+              : "Moderate published rides and see who has booked a seat."
+          }
+        />
 
         {/* Section switcher */}
-        <div className="inline-flex items-center gap-1 bg-muted/60 border border-border rounded-full p-1 mb-6">
+        <div className="inline-flex items-center gap-1 rounded-md bg-muted p-1 mb-6">
           {([
             { key: "events", label: "Events" },
             { key: "rides", label: "Rides" },
@@ -194,7 +185,7 @@ export function Admin() {
             <button
               key={t.key}
               onClick={() => setTab(t.key)}
-              className={`px-4 py-1.5 rounded-full text-sm font-medium transition-colors ${
+              className={`h-9 px-4 rounded-[5px] text-sm font-bold transition-colors ${
                 tab === t.key
                   ? "bg-card text-foreground shadow-sm"
                   : "text-muted-foreground hover:text-foreground"
@@ -213,9 +204,9 @@ export function Admin() {
            fit on two rows, and the list starts much higher up. */
         <div className="space-y-6">
           {/* Create / edit form */}
-          <div className="bg-card border border-border/60 rounded-2xl p-5 shadow-sm md:p-6">
+          <div className="bg-card border border-border rounded-lg p-5 md:p-6">
             <div className="flex items-center justify-between gap-2 mb-4">
-              <h2 className="text-lg font-semibold">
+              <h2 className="text-xl">
                 {editingId ? "Edit event" : "Publish an event"}
               </h2>
               {editingId && (
@@ -229,8 +220,8 @@ export function Admin() {
               <div
                 className={`mb-4 text-sm rounded-lg p-3 ${
                   isSuccess
-                    ? "bg-green-50 border border-green-200 text-green-700"
-                    : "bg-red-50 border border-red-200 text-red-700"
+                    ? "bg-go/10 border border-go/30 text-go"
+                    : "bg-destructive/10 border border-destructive/30 text-destructive"
                 }`}
               >
                 {msg}
@@ -294,9 +285,9 @@ export function Admin() {
                 </div>
               </div>
 
-              <div className="mt-5 flex justify-end border-t border-border/60 pt-4">
+              <div className="mt-5 flex justify-end border-t border-border pt-4">
                 <button type="submit" disabled={saving} className={btn("primary")}>
-                  {saving && <Loader2 className="w-4 h-4 animate-spin" />}
+                  {saving && <LogoLoader tone="current" size={18} label="" />}
                   {saving
                     ? editingId
                       ? "Saving…"
@@ -311,7 +302,7 @@ export function Admin() {
 
           {/* Existing events */}
           <div>
-            <h2 className="text-lg font-semibold mb-4">All events ({events.length})</h2>
+            <h2 className="text-xl mb-4">All events ({events.length})</h2>
             {events.length === 0 ? (
               <EmptyState
                 title="No events yet"
@@ -325,7 +316,7 @@ export function Admin() {
                   return (
                     <div
                       key={e.id}
-                      className={`bg-card border rounded-xl p-4 flex items-start justify-between gap-3 ${
+                      className={`bg-card border rounded-lg p-4 flex items-start justify-between gap-3 ${
                         editingId === e.id
                           ? "border-primary ring-2 ring-primary/30"
                           : isPast
@@ -337,7 +328,7 @@ export function Admin() {
                         <div className="flex items-center gap-2 flex-wrap">
                           <h3 className="font-semibold break-words">{e.title}</h3>
                           {isPast && (
-                            <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                            <span className="text-xs font-bold px-2 py-0.5 rounded-[4px] bg-muted text-muted-foreground">
                               Past
                             </span>
                           )}

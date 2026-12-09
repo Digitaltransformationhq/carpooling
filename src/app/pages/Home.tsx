@@ -12,27 +12,28 @@ import {
 } from "../data/account";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
-import { formatDate, formatTime } from "../lib/format";
+import { useAuthModal } from "../context/AuthModalContext";
 import { fetchEvents, type EventItem } from "../data/events";
 import { RideAlertsNudge } from "../components/RideAlerts";
 import { EmptyState } from "../components/EmptyState";
-import { btn } from "../lib/ui";
-import {
-  Leaf,
-  Award,
-  Users,
-  BadgeCheck,
-  Car,
-  Gift,
-  Search,
-  Calendar,
-  CalendarDays,
-  Clock,
-  MapPin,
-} from "lucide-react";
+import { EventTile } from "../components/EventTile";
+import { RouteStops, SectionHead, relativeDay } from "../components/Road";
+import { btn, link, tagCls } from "../lib/ui";
+import { ArrowRight, Car, Plus } from "lucide-react";
+import { PageLoader } from "../components/LogoLoader";
+import { todayIndia } from "../lib/format";
+
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 5) return "Working late";
+  if (h < 12) return "Good morning";
+  if (h < 17) return "Good afternoon";
+  return "Good evening";
+}
 
 export function Home() {
   const { user, profile } = useAuth();
+  const { openSignup } = useAuthModal();
   const location = useLocation();
   const [featuredRides, setFeaturedRides] = useState<Ride[]>([]);
   const [loadingRides, setLoadingRides] = useState(true);
@@ -122,359 +123,358 @@ export function Home() {
     };
   }, [user]);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayIndia();
   const upcoming = trips
     .filter((t) => !t.completed && t.date >= todayStr)
     .sort((a, b) => a.date.localeCompare(b.date))
     .slice(0, 4);
   const nextEvents = events.slice(0, 3);
-  const firstName =
-    profile?.full_name?.split(" ")[0] || user?.email?.split("@")[0] || "there";
+  // Saved name first, then the name from Google sign-in; the email only as a last resort.
+  const fullName =
+    profile?.full_name?.trim() ||
+    (user?.user_metadata?.full_name as string | undefined)?.trim() ||
+    (user?.user_metadata?.name as string | undefined)?.trim() ||
+    "";
+  const firstName = fullName.split(/\s+/)[0] || user?.email?.split("@")[0] || "there";
   const points = profile?.points ?? 0;
-  const heroSubtitle =
-    points > 0
-      ? `You're on a roll — ${points} point${points === 1 ? "" : "s"} and counting!`
-      : "Your first ride, your first points. Let's go!";
+  const wrap = "mx-auto max-w-7xl px-4 sm:px-6 lg:px-8";
 
   return (
-    <div className="min-h-screen">
-      {/* Hero Section */}
-      <section
-        className="relative bg-cover bg-bottom bg-no-repeat py-20 md:py-32 min-h-[90vh] md:min-h-screen"
-        style={{ backgroundImage: `url('/hero-bg.png')`, backgroundColor: "#f9f3ee" }}
-      >
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="text-center mb-12">
-            <h1 className="text-4xl md:text-6xl font-bold text-foreground mb-4">
-              {user ? `Welcome back, ${firstName}` : "Share Rides, Earn Rewards"}
-            </h1>
-            <p className="text-xl text-foreground/70 max-w-2xl mx-auto mb-8">
-              {user ? heroSubtitle : "Earn points every time you share or join a ride."}
-            </p>
-            {/* Pills, not flat rectangles: a top-lit gradient and an inset
-                white hairline give the primary some dimension, and the
-                secondary is glass over the hero photo rather than solid white.
-                Both lift slightly on hover. */}
-            <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
-              <Link to="/search" className={`${btn("primary", "lg")} w-full sm:w-auto`}>
-                <Search className="w-[18px] h-[18px]" />
-                Find a Ride
-              </Link>
-              <Link to="/publish" className={`${btn("secondary", "lg")} w-full sm:w-auto`}>
-                <Car className="w-[18px] h-[18px]" />
-                Publish a Ride
-              </Link>
-            </div>
+    <div>
+      {/* ───────────── Hero ───────────── */}
+      {/* No overflow-hidden here: the search bar's calendar and address
+          dropdowns must be able to hang below the band. The decoration gets
+          its own clipping box instead. */}
+      <section className="asphalt relative z-10">
+        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+          {/* A faint road edge running down the right side — decoration only */}
+          <div className="absolute -right-24 top-0 hidden h-full w-[420px] skew-x-[-14deg] border-l-[3px] border-white/[0.06] lg:block">
+            <div className="lane-v absolute left-[46%] top-0 h-full !w-[5px] opacity-25" />
           </div>
-          <SearchBar variant="hero" />
         </div>
+
+        <div className={`${wrap} relative ${user ? "pt-10 pb-10 md:pt-14" : "pt-14 pb-14 md:pt-24 md:pb-20"}`}>
+          {user ? (
+            <div className="mb-8 flex flex-col gap-2 md:mb-10">
+              <p className="tnum text-[13px] font-bold text-white/50">
+                {relativeDay(todayStr)} · {points} {points === 1 ? "point" : "points"} earned
+              </p>
+              <h1 className="text-4xl font-black tracking-[-0.04em] text-paper sm:text-5xl">
+                {greeting()}, <span className="text-sign">{firstName}.</span>
+              </h1>
+              <p className="text-lg text-white/60">Where are you headed?</p>
+            </div>
+          ) : (
+            <div className="mb-10 max-w-3xl md:mb-14">
+              <p className="mb-6 inline-flex items-center gap-2.5 tnum text-[13px] font-bold text-white/55">
+                <span className="diamond" aria-hidden="true" />
+                For ICAI members · Vadodara
+              </p>
+              <h1 className="text-[44px] font-black leading-[0.95] tracking-[-0.045em] text-paper sm:text-6xl md:text-[84px]">
+                Same road.
+                <br />
+                <span className="text-sign">Share the seat.</span>
+              </h1>
+              <p className="mt-6 max-w-xl text-lg text-white/65 md:text-xl">
+                Offer the empty seats on trips you already make — to the office, a client, the
+                branch — or ride along with a fellow CA. No fares. Every completed trip earns
+                reward points.
+              </p>
+            </div>
+          )}
+
+          <SearchBar variant="hero" />
+
+          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+            <Link to="/publish" className={btn("inverse", "sm")}>
+              <Plus className="h-4 w-4" strokeWidth={2.75} />
+              Offer a ride instead
+            </Link>
+            {!loadingRides && featuredRides.length > 0 && (
+              <a href="#rides-leaving-soon" className="tnum text-white/55 hover:text-sign">
+                {featuredRides.length} {featuredRides.length === 1 ? "ride" : "rides"} leaving soon ↓
+              </a>
+            )}
+          </div>
+        </div>
+        <div className="lane" aria-hidden="true" />
       </section>
 
-      {/* Personalized dashboard — signed-in users only */}
+      {/* ───────────── Member dashboard ───────────── */}
       {user && (
-        <section className="py-10 md:py-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <RideAlertsNudge className="mb-8" />
+        <section className={`${wrap} pt-12`}>
+          <RideAlertsNudge className="mb-10" />
 
-            {/* Requests waiting for the driver to accept */}
-            {incoming.length > 0 && (
-              <div className="mb-10">
-                <h3 className="text-lg font-semibold mb-3">Requests to review ({incoming.length})</h3>
-                <div className="space-y-3">
-                  {incoming.map((r) => (
-                    <Link
-                      key={r.bookingId}
-                      to={`/ride/${r.rideId}`}
-                      className="block border border-primary/40 bg-primary/5 rounded-xl p-4 hover:shadow-md hover:shadow-primary/10 transition-all"
-                    >
-                      <div className="flex items-center justify-between gap-3">
-                        <div className="min-w-0">
-                          <p className="font-medium truncate">
-                            {r.passengerName} · {r.seats} {r.seats === 1 ? "seat" : "seats"}
-                          </p>
-                          <p className="text-sm text-muted-foreground truncate">
-                            {r.from} → {r.to} · {formatDate(r.date)}
-                          </p>
-                          {r.pickupLabel && (
-                            <p className="text-xs text-muted-foreground truncate">
-                              Pickup: {r.pickupLabel}
-                            </p>
-                          )}
-                        </div>
-                        <span className="text-primary text-sm font-medium shrink-0">Review →</span>
-                      </div>
-                    </Link>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            {/* Your upcoming rides */}
-            <div>
-              <div className="flex items-center justify-between mb-3">
-                <h3 className="text-lg font-semibold">Your upcoming rides</h3>
-                <Link to="/profile" className="text-sm text-primary hover:underline">
-                  View all
-                </Link>
-              </div>
-              {upcoming.length === 0 ? (
-                <div className="bg-card border border-border rounded-xl p-6 text-center text-muted-foreground">
-                  No upcoming rides yet —{" "}
-                  <Link to="/search" className="text-primary hover:underline">
-                    find a ride
-                  </Link>{" "}
-                  or{" "}
-                  <Link to="/publish" className="text-primary hover:underline">
-                    publish one
-                  </Link>
-                  .
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {upcoming.map((t) => (
-                    <Link
-                      key={t.key}
-                      to={t.rideId ? `/ride/${t.rideId}` : "/profile"}
-                      className="block bg-card border border-border rounded-xl p-4 hover:border-primary hover:shadow-md hover:shadow-primary/10 transition-all"
-                    >
-                      <div className="flex items-center justify-between mb-1.5">
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-primary/10 text-primary font-medium">
-                          {t.type === "driver" ? "Driving" : "Passenger"}
+          {incoming.length > 0 && (
+            <div className="mb-12">
+              <SectionHead
+                title={
+                  <>
+                    Needs your answer
+                    <span className="ml-1 inline-flex h-7 min-w-7 items-center justify-center rounded-md bg-sign px-2 tnum text-base ">
+                      {incoming.length}
+                    </span>
+                  </>
+                }
+                sub="Members asking for a seat on your rides."
+                className="mb-5"
+              />
+              <div className="overflow-hidden rounded-lg border-2 border-ink bg-card divide-y divide-border">
+                {incoming.map((r) => (
+                  <Link
+                    key={r.bookingId}
+                    to={`/ride/${r.rideId}`}
+                    className="group flex items-center gap-4 p-4 transition-colors hover:bg-sign/15 sm:p-5"
+                  >
+                    <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-md bg-sign tnum text-lg font-bold sm:flex ">
+                      {r.seats}
+                    </span>
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate font-extrabold">
+                        {r.passengerName}
+                        <span className="font-normal text-muted-foreground">
+                          {" "}
+                          wants {r.seats} {r.seats === 1 ? "seat" : "seats"}
                         </span>
-                        <span className="text-xs text-muted-foreground flex items-center gap-1">
-                          <Calendar className="w-3.5 h-3.5" />
-                          {formatDate(t.date)}
-                        </span>
-                      </div>
-                      <p className="font-medium truncate" title={`${t.from} → ${t.to}`}>
-                        {t.from} → {t.to}
                       </p>
-                      <p className="text-xs text-muted-foreground truncate mt-0.5">{t.detail}</p>
-                    </Link>
-                  ))}
-                </div>
-              )}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Forthcoming events — hidden entirely when there are none, rather
-          than parking an empty state above the rides everyone came for. */}
-      {nextEvents.length > 0 && (
-        <section className="py-10 md:py-12">
-          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div className="flex items-end justify-between gap-4 mb-6">
-              <div>
-                <h2 className="text-3xl font-bold flex items-center gap-2.5">
-                  <CalendarDays className="w-7 h-7 text-primary" />
-                  Forthcoming Events
-                </h2>
-                <p className="text-muted-foreground mt-1">
-                  CA meetups and seminars — carpool with peers and earn reward points.
-                </p>
+                      <p className="mt-0.5 truncate text-sm text-ink-2/80">
+                        {relativeDay(r.date)} · {r.from} → {r.to}
+                      </p>
+                      {r.pickupLabel && (
+                        <p className="truncate text-xs text-muted-foreground">
+                          Pickup at {r.pickupLabel}
+                        </p>
+                      )}
+                    </div>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 text-sm font-bold">
+                      Review
+                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
+                    </span>
+                  </Link>
+                ))}
               </div>
-              <Link
-                to="/events"
-                className="text-sm text-primary hover:underline shrink-0 whitespace-nowrap"
-              >
-                View all
+            </div>
+          )}
+
+          <SectionHead
+            title="Your next rides"
+            aside={
+              <Link to="/profile" className={link}>
+                All my rides
+              </Link>
+            }
+            className="mb-5"
+          />
+          {upcoming.length === 0 ? (
+            <div className="flex flex-col items-start gap-4 rounded-lg border border-dashed border-border-strong p-6 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-ink-2">
+                Nothing booked yet. Search above, or put a trip you're already making on the road.
+              </p>
+              <Link to="/publish" className={btn("secondary", "sm")}>
+                <Plus className="h-4 w-4" />
+                Offer a ride
               </Link>
             </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              {nextEvents.map((e) => (
-                <div
-                  key={e.id}
-                  className="bg-card border border-primary rounded-xl p-5 flex flex-col"
-                >
-                  <div className="text-sm font-semibold text-primary">{formatDate(e.date)}</div>
-                  {e.time && (
-                    <div className="text-xs text-muted-foreground flex items-center gap-1 mt-1">
-                      <Clock className="w-3.5 h-3.5" />
-                      {formatTime(e.time)}
-                    </div>
-                  )}
-                  <h3 className="font-semibold mt-2">{e.title}</h3>
-                  {e.location && (
-                    <p className="text-sm text-muted-foreground flex items-center gap-1.5 mt-0.5">
-                      <MapPin className="w-4 h-4 shrink-0" />
-                      <span className="truncate">{e.location}</span>
-                    </p>
-                  )}
-                  <Link
-                    to={`/publish?to=${encodeURIComponent(e.location ?? "")}&date=${e.date}`}
-                    className={`${btn("primary", "sm")} mt-4 self-start`}
-                  >
-                    <Car className="w-4 h-4" />
-                    Carpool
-                  </Link>
-                </div>
-              ))}
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Popular Rides */}
-      <section id="rides-leaving-soon" className="py-16 scroll-mt-24">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold mb-8">Rides Leaving Soon</h2>
-
-          {loadingRides ? (
-            <div className="space-y-4">
-              {[0, 1, 2].map((i) => (
-                <div
-                  key={i}
-                  className="bg-card border border-border rounded-xl h-32 animate-pulse"
-                />
-              ))}
-            </div>
-          ) : featuredRides.length === 0 ? (
-            <EmptyState
-              eyebrow={
-                <span className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3 py-1 text-xs font-semibold text-primary">
-                  <Award className="w-3.5 h-3.5" />
-                  +2 points per trip you drive
-                </span>
-              }
-              /* Not "No rides leaving soon" — that would just echo the
-                 section heading directly above it. */
-              title="Nothing leaving just yet"
-              body="Publish a trip and fellow CAs can claim a seat."
-              actions={
-                <>
-                  <Link to="/publish" className={btn("primary")}>
-                    <Car className="w-4 h-4" />
-                    Publish a ride
-                  </Link>
-                  <Link to="/search" className={btn("ghost")}>
-                    <Search className="w-4 h-4" />
-                    Browse all rides
-                  </Link>
-                </>
-              }
-            />
           ) : (
-            <div className="space-y-4">
-              {featuredRides.map((ride) => (
-                <RideCard key={ride.id} ride={ride} />
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {upcoming.map((t) => (
+                <Link
+                  key={t.key}
+                  to={t.rideId ? `/ride/${t.rideId}` : "/profile"}
+                  className="block rounded-lg border border-border bg-card p-4 transition-colors hover:border-ink sm:p-5"
+                >
+                  <div className="mb-3 flex items-center justify-between gap-3">
+                    <span className={tagCls(t.type === "driver" ? "ink" : "outline")}>
+                      {t.type === "driver" ? "Driving" : "Passenger"}
+                    </span>
+                    <span className="tnum text-sm font-bold">{relativeDay(t.date)}</span>
+                  </div>
+                  <RouteStops from={t.from} to={t.to} size="sm" />
+                  <p className="mt-3 truncate border-t border-border pt-3 text-xs text-muted-foreground">
+                    {t.detail}
+                  </p>
+                </Link>
               ))}
             </div>
           )}
-        </div>
+        </section>
+      )}
+
+      {/* ───────────── Events ───────────── */}
+      {nextEvents.length > 0 && (
+        <section className={`${wrap} pt-14`}>
+          <SectionHead
+            title="Coming up for members"
+            sub="Seminars and meetups — carpool there with peers."
+            aside={
+              <Link to="/events" className={link}>
+                All events
+              </Link>
+            }
+            className="mb-5"
+          />
+          <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+            {nextEvents.map((e) => (
+              <EventTile key={e.id} e={e} compact />
+            ))}
+          </div>
+        </section>
+      )}
+
+      {/* ───────────── Leaving soon ───────────── */}
+      <section id="rides-leaving-soon" className={`${wrap} scroll-mt-20 pt-14 pb-20`}>
+        <SectionHead
+          title="Leaving soon"
+          sub="The next rides members have put on the road."
+          aside={
+            <Link to="/search" className={link}>
+              Browse all
+            </Link>
+          }
+          className="mb-5"
+        />
+
+        {loadingRides ? (
+          <PageLoader />
+        ) : featuredRides.length === 0 ? (
+          <EmptyState
+            title="The road's clear right now"
+            body="Nobody has posted a trip yet. Put yours up and fellow CAs can ask for a seat — you earn 2 points once it's done."
+            actions={
+              <>
+                <Link to="/publish" className={btn("primary")}>
+                  Offer a ride
+                </Link>
+                <Link to="/search" className={btn("ghost")}>
+                  Search all rides
+                </Link>
+              </>
+            }
+          />
+        ) : (
+          <div className="space-y-3">
+            {featuredRides.map((ride) => (
+              <RideCard key={ride.id} ride={ride} />
+            ))}
+          </div>
+        )}
       </section>
 
-      {/* Marketing sections — shown to logged-out visitors only */}
+      {/* ───────────── For visitors ───────────── */}
       {!user && (
         <>
-      {/* Features Section */}
-      <section className="py-16 bg-muted/30">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <h2 className="text-3xl font-bold text-center mb-3">Why CAs Choose CACommute</h2>
-          <p className="text-muted-foreground text-center mb-12 max-w-2xl mx-auto">
-            A carpooling community built exclusively for Chartered Accountants — share rides, earn
-            rewards, and connect with your peers.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-8">
-            <div className="text-center">
-              <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-full mb-4">
-                <Award className="w-8 h-8 text-primary" />
-              </div>
-              <h3 className="font-semibold mb-2">Earn Reward Points</h3>
-              <p className="text-sm text-muted-foreground">
-                Get 2 points for every ride you complete as a driver and 1 for each ride you complete as a rider
-              </p>
+          {/* How it works — three stops on one road */}
+          <section className="border-y border-border bg-card">
+            <div className={`${wrap} py-16 md:py-20`}>
+              <SectionHead title="How a ride works" className="mb-12" />
+              <ol className="relative grid grid-cols-1 gap-10 md:grid-cols-3 md:gap-8">
+                <span
+                  aria-hidden="true"
+                  className="lane absolute left-0 right-0 top-[27px] hidden md:block"
+                />
+                {[
+                  {
+                    n: "01",
+                    t: "Post the trip you're already making",
+                    b: "Where you're leaving from, where you're going, when, and how many seats are free. Takes under a minute.",
+                  },
+                  {
+                    n: "02",
+                    t: "Members along your route ask to join",
+                    b: "Riders are matched if their pickup and drop lie within 500 m of your route. You accept or decline each request.",
+                  },
+                  {
+                    n: "03",
+                    t: "Drive, mark it complete, earn points",
+                    b: "Pickup points show on a private map. When the trip's done, points land for you and everyone who rode along.",
+                  },
+                ].map((s) => (
+                  <li key={s.n} className="relative">
+                    <span className="relative z-10 inline-flex h-14 w-14 items-center justify-center rounded-md border-2 border-ink bg-sign tnum text-xl font-bold">
+                      {s.n}
+                    </span>
+                    <h3 className="mt-5 text-xl font-extrabold">{s.t}</h3>
+                    <p className="mt-2 text-ink-2/75">{s.b}</p>
+                  </li>
+                ))}
+              </ol>
             </div>
+          </section>
 
-            <div className="text-center">
-              <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-full mb-4">
-                <Users className="w-8 h-8 text-primary" />
+          {/* Points schedule — set out like a ledger, because the audience reads ledgers */}
+          <section className={`${wrap} py-16 md:py-20`}>
+            <div className="grid grid-cols-1 gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+              <div>
+                <SectionHead title="No fares. Just points." className="mb-4" />
+                <p className="max-w-md text-lg text-ink-2/80">
+                  Nobody pays for a seat. Instead, every trip that actually happens is credited
+                  — to the driver and to each member who rode along.
+                </p>
+                <p className="mt-6 max-w-md text-sm text-muted-foreground">
+                  Points are credited only when a ride is marked complete, on or after its travel
+                  date. Removing a completed ride keeps the points; un-completing it reverses
+                  them.
+                </p>
               </div>
-              <h3 className="font-semibold mb-2">Connect with Fellow CAs</h3>
-              <p className="text-sm text-muted-foreground">
-                Find and reach out to other CAs on the platform through Peer Connect
-              </p>
-            </div>
 
-            <div className="text-center">
-              <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-full mb-4">
-                <Leaf className="w-8 h-8 text-primary" />
+              <div className="overflow-hidden rounded-lg border-2 border-ink bg-card">
+                <div className="flex items-center justify-between bg-ink px-5 py-3 text-paper">
+                  <span className="tnum text-[13px] font-bold">
+                    Schedule of points
+                  </span>
+                  <span className="tnum text-xs text-white/50">
+                    Per completed ride
+                  </span>
+                </div>
+                <table className="w-full text-left">
+                  <tbody className="divide-y divide-border">
+                    {[
+                      ["Drive a ride with at least one member", "+2", true],
+                      ["Ride along as a passenger", "+1", true],
+                      ["Publish a ride (until it's completed)", "0", false],
+                      ["Drive with no passengers", "0", false],
+                    ].map(([label, pts, earns]) => (
+                      <tr key={label as string}>
+                        <td className="px-5 py-4 font-semibold">{label}</td>
+                        <td className="w-24 px-5 py-4 text-right">
+                          <span
+                            className={`inline-flex h-8 min-w-12 items-center justify-center rounded-md px-2 tnum text-lg font-bold  ${
+                              earns ? "bg-sign border border-ink" : "text-muted-foreground"
+                            }`}
+                          >
+                            {pts}
+                          </span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
-              <h3 className="font-semibold mb-2">Travel Greener Together</h3>
-              <p className="text-sm text-muted-foreground">
-                Share seats with peers heading your way and cut down on emissions
-              </p>
             </div>
+          </section>
 
-            <div className="text-center">
-              <div className="inline-flex items-center justify-center w-16 h-16 bg-primary/10 rounded-full mb-4">
-                <BadgeCheck className="w-8 h-8 text-primary" />
+          {/* Closing call to action */}
+          <section className="bg-sign">
+            <div className="hazard h-3" aria-hidden="true" />
+            <div className={`${wrap} flex flex-col items-start gap-8 py-14 md:flex-row md:items-center md:justify-between md:py-16`}>
+              <div className="max-w-2xl">
+                <h2 className="text-4xl font-black tracking-[-0.04em] md:text-5xl">
+                  Driving to the branch tomorrow?
+                </h2>
+                <p className="mt-3 text-lg text-ink-2">
+                  Members only. Join with your ICAI membership ID and put your empty seats to work.
+                </p>
               </div>
-              <h3 className="font-semibold mb-2">Verified CA Community</h3>
-              <p className="text-sm text-muted-foreground">
-                Every member joins with their ICAI Membership ID — travel with people you trust
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Rewards Section */}
-      <section className="py-16">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <div className="flex items-center justify-center gap-2 mb-3">
-            <Gift className="w-7 h-7 text-primary" />
-            <h2 className="text-3xl font-bold text-center">How Rewards Work</h2>
-          </div>
-          <p className="text-muted-foreground text-center mb-12 max-w-2xl mx-auto">
-            No fares, no payments — just points. Every shared ride earns you reward points you can
-            be proud of.
-          </p>
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-6 max-w-3xl mx-auto">
-            <div className="bg-card border border-primary rounded-xl p-8 text-center">
-              <div className="inline-flex items-center justify-center w-14 h-14 bg-primary/15 rounded-full mb-4">
-                <Car className="w-7 h-7 text-primary" />
+              <div className="flex flex-wrap gap-3">
+                <button onClick={openSignup} className={btn("ink", "lg")}>
+                  Join with ICAI ID
+                </button>
+                <Link to="/search" className={`${btn("ghost", "lg")} border-ink/30 hover:bg-ink/5`}>
+                  Browse rides
+                </Link>
               </div>
-              <div className="text-4xl font-bold text-primary mb-1">+2</div>
-              <h3 className="font-semibold mb-2">Drive a ride</h3>
-              <p className="text-sm text-muted-foreground">
-                Share your empty seats and earn 2 points once the trip is completed with riders.
-              </p>
             </div>
-            <div className="bg-card border border-primary rounded-xl p-8 text-center">
-              <div className="inline-flex items-center justify-center w-14 h-14 bg-primary/15 rounded-full mb-4">
-                <Users className="w-7 h-7 text-primary" />
-              </div>
-              <div className="text-4xl font-bold text-primary mb-1">+1</div>
-              <h3 className="font-semibold mb-2">Join a ride</h3>
-              <p className="text-sm text-muted-foreground">
-                Hop in as a passenger and earn 1 point for each completed trip you ride.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* CTA Section */}
-      <section
-        className="relative bg-cover bg-top bg-no-repeat pt-16 md:pt-20 pb-8 min-h-[520px] md:min-h-[600px]"
-        style={{ backgroundImage: `url('/cta-bg.png')`, backgroundColor: "#dfd6ce" }}
-      >
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 text-center">
-          <h2 className="text-3xl md:text-5xl font-bold text-foreground mb-4">
-            Share Rides, Shrink Your Carbon Footprint
-          </h2>
-          <p className="text-xl text-foreground/70 mb-8">
-            Every shared seat means fewer cars and less CO₂. Publish a ride, fill empty seats, and
-            travel greener together.
-          </p>
-          <Link to="/publish" className={btn("primary", "lg")}>
-            <Car className="w-[18px] h-[18px]" />
-            Start Publishing Rides
-          </Link>
-        </div>
-      </section>
+          </section>
         </>
       )}
     </div>

@@ -45,6 +45,9 @@ export function PlaceAutocomplete({
   const boxRef = useRef<HTMLDivElement>(null);
   // Skip the fetch triggered by programmatically setting the input after a pick.
   const skipNextRef = useRef(false);
+  // The value the box started with (e.g. your last search): no suggestions for
+  // it until you change it.
+  const startValueRef = useRef<string | null>(value);
 
   if (!tokenRef.current) tokenRef.current = newSessionToken();
 
@@ -54,6 +57,10 @@ export function PlaceAutocomplete({
     if (skipNextRef.current) {
       skipNextRef.current = false;
       return;
+    }
+    if (startValueRef.current !== null) {
+      if (value === startValueRef.current) return;
+      startValueRef.current = null;
     }
     const q = value.trim();
     if (q.length < 3) {
@@ -129,7 +136,7 @@ export function PlaceAutocomplete({
         autoComplete="off"
       />
       {open && suggestions.length > 0 && (
-        <ul className="absolute z-50 mt-1 w-full bg-card border border-border rounded-lg shadow-lg max-h-72 overflow-auto">
+        <ul className="absolute z-50 mt-3 w-full min-w-[18rem] bg-card border-2 border-ink rounded-lg shadow-[0_18px_40px_-20px_rgba(0,0,0,0.5)] max-h-72 overflow-auto text-ink">
           {suggestions.map((s, i) => (
             <li key={s.placeId}>
               <button
@@ -138,12 +145,12 @@ export function PlaceAutocomplete({
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => choose(s)}
                 className={`w-full text-left px-4 py-2.5 flex items-start gap-2 transition-colors ${
-                  i === active ? "bg-accent" : "hover:bg-accent"
+                  i === active ? "bg-sign/30" : "hover:bg-sign/20"
                 }`}
               >
-                <MapPin className="w-4 h-4 mt-0.5 text-primary shrink-0" />
+                <MapPin className="w-4 h-4 mt-0.5 text-ink-2 shrink-0" />
                 <span className="min-w-0">
-                  <span className="block truncate font-medium">{s.mainText}</span>
+                  <span className="block truncate font-bold">{s.mainText}</span>
                   {s.secondaryText && (
                     <span className="block truncate text-xs text-muted-foreground">
                       {s.secondaryText}

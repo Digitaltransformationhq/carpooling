@@ -1,12 +1,18 @@
 import { useEffect, useState } from "react";
-import { useNavigate, Navigate, useSearchParams } from "react-router";
-import { MapPin, Calendar, Clock, Users, LocateFixed, Loader2, ChevronDown } from "lucide-react";
+import { useNavigate, useSearchParams } from "react-router";
+import { LocateFixed, ChevronDown, Bike, Car } from "lucide-react";
 import { createRide } from "../data/rides";
 import { detectCurrentLocation, type LatLng } from "../lib/geo";
 import { PlaceAutocomplete } from "../components/PlaceAutocomplete";
 import { EventDatePicker } from "../components/EventDatePicker";
 import { useAuth } from "../context/AuthContext";
-import { btn } from "../lib/ui";
+import { btn, caption, field, label } from "../lib/ui";
+import { PageHead } from "../components/Road";
+import { RideCard } from "../components/RideCard";
+import type { Ride } from "../data/mockData";
+import { LogoLoader } from "../components/LogoLoader";
+import { ToLogin } from "./Login";
+import { notify, notifyError } from "../components/Feedback";
 
 // local YYYY-MM-DD (today) — used as the earliest selectable date
 function todayLocal(): string {
@@ -24,7 +30,7 @@ function to24(hour: string, ampm: string): number {
 
 export function PublishRide() {
   const navigate = useNavigate();
-  const { user, loading, configured, refreshProfile } = useAuth();
+  const { user, profile, loading, configured, refreshProfile } = useAuth();
   const [submitting, setSubmitting] = useState(false);
   const [locating, setLocating] = useState(false);
   // Exact coordinates captured when a place is picked from the dropdown / detected.
@@ -46,7 +52,7 @@ export function PublishRide() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!formData.date) {
-      alert("Please select a travel date.");
+      notify("Please pick a travel date.", "error");
       return;
     }
     // For a ride today, block a departure time that's already in the past.
@@ -54,7 +60,7 @@ export function PublishRide() {
       const depart = new Date();
       depart.setHours(to24(formData.hour, formData.ampm), Number(formData.minute), 0, 0);
       if (depart.getTime() < Date.now()) {
-        alert("Please pick a departure time later than the current time.");
+        notify("Please pick a departure time later than now.", "error");
         return;
       }
     }
@@ -72,10 +78,10 @@ export function PublishRide() {
         toCoords,
       });
       refreshProfile(); // keep the navbar profile fresh (points are earned on completion)
-      alert("Ride published successfully!");
+      notify("Your ride is published.", "success");
       navigate(`/ride/${ride.id}`);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not publish ride");
+      notifyError(err, "Could not publish ride");
     } finally {
       setSubmitting(false);
     }
@@ -95,23 +101,17 @@ export function PublishRide() {
       setFormData((f) => ({ ...f, from: label }));
       setFromCoords(coords);
       if (accuracy > 1000) {
-        alert(
-          `Your location was only accurate to ~${Math.round(accuracy / 1000)} km ` +
-            `(this device has no GPS). Please double-check or edit the "Leaving from" field.`
+        notify(
+          `Your location is only accurate to about ${Math.round(accuracy / 1000)} km on this device. ` +
+            `Please check the "Leaving from" field.`
         );
       }
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not determine your location");
+      notifyError(err, "Could not determine your location");
     } finally {
       setLocating(false);
     }
   };
-
-  // Must be signed in to publish, so the ride is tied to your account
-  // (and shows up under "My Rides").
-  if (configured && !loading && !user) {
-    return <Navigate to="/login" replace />;
-  }
 
   const minDate = todayLocal();
 
@@ -137,218 +137,269 @@ export function PublishRide() {
     }
   }, [amDisabled, formData.ampm]);
 
+  // Must be signed in to publish, so the ride is tied to your account
+  // (and shows up under "My Rides"). Kept after every hook above, so the
+  // page doesn't crash when you sign in or out while on it.
+  if (configured && !loading && !user) {
+    return <ToLogin />;
+  }
+
+  const two = formData.vehicleType === "2-wheeler";
+  const timeLabel =
+    formData.hour && formData.minute ? `${formData.hour}:${formData.minute} ${formData.ampm}` : "";
+  const previewRide: Ride = {
+    id: "preview",
+    driver: {
+      name: profile?.full_name || "You",
+      avatar: profile?.avatar_url ?? "",
+      rating: 5,
+      reviewCount: 0,
+    },
+    from: formData.from || "Leaving from…",
+    to: formData.to || "Going to…",
+    date: formData.date || minDate,
+    time: timeLabel || "--:--",
+    price: 0,
+    seats: Number(formData.seats),
+    distance: "",
+    duration: "",
+    vehicleType: formData.vehicleType,
+    preferences: [],
+  };
+  const sel = `${field} appearance-none pr-9 tnum`;
+  const step = (n: string, title: string, sub?: string) => (
+    <div className="mb-5 flex items-start gap-3">
+      <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-md border-2 border-ink bg-sign text-sm font-black tnum">
+        {n}
+      </span>
+      <div>
+        <h2 className="text-xl">{title}</h2>
+        {sub && <p className="mt-0.5 text-sm text-muted-foreground">{sub}</p>}
+      </div>
+    </div>
+  );
+  const seg = (active: boolean) =>
+    `h-12 rounded-md border text-[15px] font-bold transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${
+      active ? "border-ink bg-ink text-paper" : "border-input bg-card hover:border-ink"
+    }`;
+
   return (
-    <div className="min-h-screen bg-muted/30 py-12">
-      <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="bg-card border border-primary rounded-xl shadow-lg p-6 md:p-8">
-          <h1 className="text-3xl font-bold mb-2">Publish a Ride</h1>
-          <p className="text-muted-foreground mb-8">
-            Share your journey and offer rides to fellow travelers
-          </p>
+    <div className="mx-auto max-w-6xl px-4 pt-10 pb-20 sm:px-6 lg:px-8">
+      <PageHead
+        eyebrow="Offer a ride"
+        title="Put your trip on the road"
+        sub="Tell members where you're going and when. You'll approve every request before anyone joins."
+      />
 
-          <form onSubmit={handleSubmit} className="space-y-6">
-            {/* Route Section */}
-            <div className="space-y-4">
-              <h2 className="text-xl font-semibold">Route Information</h2>
-
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between gap-2">
-                    <label className="flex items-center gap-2 text-sm font-medium">
-                      <MapPin className="w-4 h-4" />
-                      Leaving from
-                    </label>
-                    <button
-                      type="button"
-                      onClick={handleDetectLocation}
-                      disabled={locating}
-                      className="flex items-center gap-1 text-xs text-primary hover:underline disabled:opacity-60"
-                    >
-                      {locating ? (
-                        <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                      ) : (
-                        <LocateFixed className="w-3.5 h-3.5" />
-                      )}
-                      {locating ? "Detecting…" : "Use my location"}
-                    </button>
-                  </div>
-                  <PlaceAutocomplete
-                    name="from"
-                    value={formData.from}
-                    onChange={(text) => {
-                      setFormData((f) => ({ ...f, from: text }));
-                      setFromCoords(null);
-                    }}
-                    onSelect={({ label, coords }) => {
-                      setFormData((f) => ({ ...f, from: label }));
-                      setFromCoords(coords);
-                    }}
-                    placeholder="City, address, station..."
-                    className="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
+      <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_400px] lg:items-start">
+        <form onSubmit={handleSubmit} className="space-y-10">
+          {/* 1 — Route */}
+          <section>
+            {step("1", "Route")}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <div className="flex items-center justify-between gap-2">
+                  <label className={label}>Leaving from</label>
+                  <button
+                    type="button"
+                    onClick={handleDetectLocation}
+                    disabled={locating}
+                    className="mb-1.5 inline-flex items-center gap-1 text-xs font-bold text-ink-2 underline decoration-sign decoration-2 underline-offset-4 hover:decoration-ink disabled:opacity-60"
+                  >
+                    {locating ? <LogoLoader tone="current" size={15} /> : <LocateFixed className="h-3.5 w-3.5" />}
+                    {locating ? "Detecting…" : "Use my location"}
+                  </button>
                 </div>
-
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <MapPin className="w-4 h-4" />
-                    Going to
-                  </label>
-                  <PlaceAutocomplete
-                    name="to"
-                    value={formData.to}
-                    onChange={(text) => {
-                      setFormData((f) => ({ ...f, to: text }));
-                      setToCoords(null);
-                    }}
-                    onSelect={({ label, coords }) => {
-                      setFormData((f) => ({ ...f, to: label }));
-                      setToCoords(coords);
-                    }}
-                    placeholder="City, address, station..."
-                    className="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  />
-                </div>
+                <PlaceAutocomplete
+                  name="from"
+                  value={formData.from}
+                  onChange={(text) => {
+                    setFormData((f) => ({ ...f, from: text }));
+                    setFromCoords(null);
+                  }}
+                  onSelect={({ label, coords }) => {
+                    setFormData((f) => ({ ...f, from: label }));
+                    setFromCoords(coords);
+                  }}
+                  placeholder="Home, office, area…"
+                  className={field}
+                  required
+                />
               </div>
+              <div>
+                <label className={label}>Going to</label>
+                <PlaceAutocomplete
+                  name="to"
+                  value={formData.to}
+                  onChange={(text) => {
+                    setFormData((f) => ({ ...f, to: text }));
+                    setToCoords(null);
+                  }}
+                  onSelect={({ label, coords }) => {
+                    setFormData((f) => ({ ...f, to: label }));
+                    setToCoords(coords);
+                  }}
+                  placeholder="Client, office, venue…"
+                  className={field}
+                  required
+                />
+              </div>
+            </div>
+          </section>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <Calendar className="w-4 h-4" />
-                    Date
-                  </label>
-                  <EventDatePicker
-                    value={formData.date}
-                    onChange={(d) => setFormData((f) => ({ ...f, date: d }))}
-                    min={minDate}
-                    className="w-full px-4 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <Clock className="w-4 h-4" />
-                    Departure time
-                  </label>
-                  <div className="grid grid-cols-3 gap-2">
-                    <div className="relative">
+          {/* 2 — When */}
+          <section className="border-t border-border pt-10">
+            {step("2", "When")}
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div>
+                <label className={label}>Date</label>
+                <EventDatePicker
+                  value={formData.date}
+                  onChange={(d) => setFormData((f) => ({ ...f, date: d }))}
+                  min={minDate}
+                  placeholder="Pick a day"
+                  className={field}
+                />
+              </div>
+              <div>
+                <label className={label}>Departure time</label>
+                <div className="grid grid-cols-3 gap-2">
+                  {[
+                    {
+                      name: "hour",
+                      aria: "Hour",
+                      opts: Array.from({ length: 12 }, (_, i) => String(i + 1)),
+                      ph: "Hour",
+                      dis: hourDisabled,
+                    },
+                    {
+                      name: "minute",
+                      aria: "Minute",
+                      opts: Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0")),
+                      ph: "Min",
+                      dis: minuteDisabled,
+                    },
+                  ].map((f) => (
+                    <div key={f.name} className="relative">
                       <select
-                        name="hour"
-                        value={formData.hour}
+                        name={f.name}
+                        value={formData[f.name as "hour" | "minute"]}
                         onChange={handleChange}
-                        aria-label="Hour"
-                        className="w-full appearance-none pl-3 pr-8 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                        aria-label={f.aria}
+                        className={sel}
                         required
                       >
                         <option value="" disabled>
-                          Hour
+                          {f.ph}
                         </option>
-                        {Array.from({ length: 12 }, (_, i) => String(i + 1)).map((h) => (
-                          <option key={h} value={h} disabled={hourDisabled(h)}>
-                            {h}
+                        {f.opts.map((o) => (
+                          <option key={o} value={o} disabled={f.dis(o)}>
+                            {o}
                           </option>
                         ))}
                       </select>
-                      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                      <ChevronDown className="pointer-events-none absolute right-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                     </div>
-                    <div className="relative">
-                      <select
-                        name="minute"
-                        value={formData.minute}
-                        onChange={handleChange}
-                        aria-label="Minute"
-                        className="w-full appearance-none pl-3 pr-8 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                        required
+                  ))}
+                  <div className="grid grid-cols-2 gap-1 rounded-md bg-muted p-1" role="radiogroup" aria-label="AM or PM">
+                    {(["AM", "PM"] as const).map((v) => (
+                      <button
+                        key={v}
+                        type="button"
+                        role="radio"
+                        aria-checked={formData.ampm === v}
+                        disabled={v === "AM" && amDisabled}
+                        onClick={() => setFormData((f) => ({ ...f, ampm: v, hour: "", minute: "" }))}
+                        className={`rounded-[5px] text-sm font-bold transition-colors disabled:opacity-35 ${
+                          formData.ampm === v ? "bg-card text-ink shadow-sm" : "text-muted-foreground hover:text-ink"
+                        }`}
                       >
-                        <option value="" disabled>
-                          Min
-                        </option>
-                        {Array.from({ length: 12 }, (_, i) => String(i * 5).padStart(2, "0")).map(
-                          (mm) => (
-                            <option key={mm} value={mm} disabled={minuteDisabled(mm)}>
-                              {mm}
-                            </option>
-                          )
-                        )}
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    </div>
-                    <div className="relative">
-                      <select
-                        name="ampm"
-                        value={formData.ampm}
-                        onChange={handleChange}
-                        aria-label="AM or PM"
-                        className="w-full appearance-none pl-3 pr-8 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                        required
-                      >
-                        <option value="AM">AM</option>
-                        <option value="PM">PM</option>
-                      </select>
-                      <ChevronDown className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-                    </div>
+                        {v}
+                      </button>
+                    ))}
                   </div>
                 </div>
               </div>
             </div>
+          </section>
 
-            {/* Ride Details */}
-            <div className="space-y-4 pt-6 border-t">
-              <h2 className="text-xl font-semibold">Ride Details</h2>
-
-              {/* Available seats */}
-              <div className="space-y-2">
-                <label className="flex items-center gap-2 text-sm font-medium">
-                  <Users className="w-4 h-4" />
-                  Available seats
-                </label>
-                <div className="relative">
-                  <select
-                    name="seats"
-                    value={formData.seats}
-                    onChange={handleChange}
-                    className="w-full appearance-none pl-4 pr-10 py-3 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                    required
-                  >
-                    <option value="1">1 seat</option>
-                    <option value="2">2 seats</option>
-                    <option value="3">3 seats</option>
-                    <option value="4">4 seats</option>
-                    <option value="5">5 seats</option>
-                    <option value="6">6 seats</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+          {/* 3 — Vehicle & seats */}
+          <section className="border-t border-border pt-10">
+            {step("3", "Vehicle and seats", "How many members can ride with you?")}
+            <div className="grid grid-cols-1 gap-6 md:grid-cols-[auto_1fr]">
+              <div>
+                <label className={label}>Vehicle</label>
+                <div className="grid grid-cols-2 gap-2">
+                  {(["4-wheeler", "2-wheeler"] as const).map((v) => (
+                    <button
+                      key={v}
+                      type="button"
+                      aria-pressed={formData.vehicleType === v}
+                      onClick={() =>
+                        setFormData((f) => ({
+                          ...f,
+                          vehicleType: v,
+                          seats: v === "2-wheeler" ? "1" : f.seats,
+                        }))
+                      }
+                      className={`${seg(formData.vehicleType === v)} inline-flex items-center justify-center gap-2 px-4`}
+                    >
+                      {v === "2-wheeler" ? <Bike className="h-4 w-4" /> : <Car className="h-4 w-4" />}
+                      {v === "2-wheeler" ? "Two-wheeler" : "Car"}
+                    </button>
+                  ))}
                 </div>
               </div>
+              <div>
+                <label className={label}>Free seats</label>
+                <div className="grid grid-cols-6 gap-2">
+                  {["1", "2", "3", "4", "5", "6"].map((n) => (
+                    <button
+                      key={n}
+                      type="button"
+                      aria-pressed={formData.seats === n}
+                      disabled={two && n !== "1"}
+                      onClick={() => setFormData((f) => ({ ...f, seats: n }))}
+                      className={`${seg(formData.seats === n)} tnum`}
+                    >
+                      {n}
+                    </button>
+                  ))}
+                </div>
+                {two && (
+                  <p className="mt-2 text-xs text-muted-foreground">A two-wheeler takes one passenger.</p>
+                )}
+              </div>
             </div>
+          </section>
 
-            {/* Submit Button */}
-            <div className="pt-6">
-              <button
-                type="submit"
-                disabled={submitting}
-                className={`${btn("primary", "lg")} w-full`}
-              >
-                {submitting ? "Publishing…" : "Publish Ride"}
-              </button>
-              <p className="text-sm text-muted-foreground text-center mt-4">
-                By publishing, you agree to our terms and conditions
-              </p>
-            </div>
-          </form>
-        </div>
+          <div className="border-t-2 border-ink pt-8">
+            <button type="submit" disabled={submitting} className={`${btn("primary", "lg")} w-full sm:w-auto sm:min-w-[16rem]`}>
+              {submitting ? "Publishing…" : "Publish ride"}
+            </button>
+            <p className="mt-3 text-sm text-muted-foreground">
+              By publishing, you agree to our terms and conditions.
+            </p>
+          </div>
+        </form>
 
-        {/* Tips Section */}
-        <div className="mt-8 bg-primary/10 border border-primary/20 rounded-xl p-6">
-          <h3 className="font-semibold mb-3">Tips for a successful ride</h3>
-          <ul className="space-y-2 text-sm text-muted-foreground">
-            <li>• Be clear about pickup and drop-off locations</li>
-            <li>• Update your ride details if plans change</li>
-            <li>• Communicate with passengers before the trip</li>
-            <li>• Keep your vehicle clean and comfortable</li>
-          </ul>
-        </div>
+        {/* Live preview */}
+        <aside className="lg:sticky lg:top-24">
+          <p className={`${caption} mb-3`}>How members will see it</p>
+          <RideCard ride={previewRide} preview />
+          <div className="mt-6 rounded-lg border border-border bg-card p-5">
+            <h3 className="flex items-center gap-2.5 text-base">
+              <span className="diamond" aria-hidden="true" />
+              Before you go
+            </h3>
+            <ul className="mt-3 space-y-2.5 text-sm text-ink-2/85">
+              <li>Name a clear pickup and drop — a landmark beats an area.</li>
+              <li>Call riders you've accepted the evening before.</li>
+              <li>Plans changed? Remove the ride so nobody waits on you.</li>
+              <li>Mark it complete on arrival — that's when points are credited.</li>
+            </ul>
+          </div>
+        </aside>
       </div>
     </div>
   );

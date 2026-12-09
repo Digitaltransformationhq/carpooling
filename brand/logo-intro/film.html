@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>CACommute · logo intro</title>
+<style>
+@font-face { font-family: 'Overpass'; font-weight: 900; src: url('assets/overpass-latin-900-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Overpass'; font-weight: 500; src: url('assets/overpass-latin-500-normal.woff2') format('woff2'); }
+html, body { margin: 0; background: #111; }
+#stage { position: relative; width: 1920px; height: 1080px; overflow: hidden;
+  background: radial-gradient(ellipse 75% 85% at 50% 46%, #FFFEFA 0%, #F7F4EC 55%, #ECE6D6 100%); }
+svg { position: absolute; inset: 0; width: 1920px; height: 1080px; }
+#tag { position: absolute; left: 0; right: 0; top: 742px; text-align: center; font-family: 'Overpass', sans-serif; font-weight: 500;
+  font-size: 44px; letter-spacing: -0.005em; color: #5E5A4E; opacity: 0; }
+#tag b { color: #16150F; font-weight: 900; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <svg id="svg" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg"></svg>
+  <div id="tag">Carpooling for <b>Chartered Accountants</b></div>
+</div>
+<script src="assets/geom.js"></script>
+<script type="module" src="main.js"></script>
+</body>
+</html>

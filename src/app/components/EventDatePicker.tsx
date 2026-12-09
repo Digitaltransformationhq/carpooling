@@ -120,23 +120,23 @@ export function EventDatePicker({
       </button>
 
       {open && (
-        <div className="absolute z-50 mt-1 w-72 max-w-[calc(100vw-4rem)] bg-card border border-border rounded-lg shadow-lg p-3">
+        <div className="absolute left-0 z-50 mt-3 w-72 max-w-[calc(100vw-4rem)] bg-card border-2 border-ink rounded-lg shadow-[0_18px_40px_-20px_rgba(0,0,0,0.5)] p-3 text-ink">
           {/* Month nav */}
           <div className="flex items-center justify-between mb-2">
             <button
               type="button"
               onClick={goPrev}
               aria-label="Previous month"
-              className="w-7 h-7 rounded-md border flex items-center justify-center hover:bg-accent transition-colors"
+              className="w-8 h-8 rounded-md border border-border-strong flex items-center justify-center hover:border-ink hover:bg-sign transition-colors"
             >
               <ChevronLeft className="w-4 h-4" />
             </button>
-            <span className="text-sm font-medium">{monthLabel}</span>
+            <span className="text-sm font-extrabold">{monthLabel}</span>
             <button
               type="button"
               onClick={goNext}
               aria-label="Next month"
-              className="w-7 h-7 rounded-md border flex items-center justify-center hover:bg-accent transition-colors"
+              className="w-8 h-8 rounded-md border border-border-strong flex items-center justify-center hover:border-ink hover:bg-sign transition-colors"
             >
               <ChevronRight className="w-4 h-4" />
             </button>
@@ -145,7 +145,7 @@ export function EventDatePicker({
           {/* Weekday header */}
           <div className="grid grid-cols-7 gap-0.5 mb-0.5">
             {WEEKDAYS.map((w, i) => (
-              <div key={i} className="text-center text-[11px] text-muted-foreground py-1">
+              <div key={i} className="text-center text-xs text-muted-foreground py-1">
                 {w}
               </div>
             ))}
@@ -172,19 +172,19 @@ export function EventDatePicker({
                     onChange(ds);
                     setOpen(false);
                   }}
-                  className={`aspect-square rounded-md flex items-center justify-center text-sm relative transition-colors ${
+                  className={`aspect-square rounded-md flex items-center justify-center text-sm tnum relative transition-colors  ${
                     selected
-                      ? "bg-primary text-primary-foreground font-semibold"
+                      ? "bg-ink text-paper font-bold"
                       : disabled
                       ? "text-muted-foreground/40 cursor-not-allowed"
                       : "hover:bg-accent"
-                  } ${isToday && !selected ? "ring-1 ring-primary" : ""}`}
+                  } ${isToday && !selected ? "ring-2 ring-sign" : ""}`}
                 >
                   {day}
                   {dayEvents.length > 0 && (
                     <span
                       className={`absolute bottom-1 w-1.5 h-1.5 rounded-full ${
-                        selected ? "bg-primary-foreground" : "bg-primary"
+                        selected ? "bg-sign" : "bg-sign-deep"
                       }`}
                     />
                   )}
@@ -193,9 +193,9 @@ export function EventDatePicker({
             })}
           </div>
 
-          <p className="text-[11px] text-muted-foreground mt-2 flex items-center gap-1.5">
-            <span className="w-1.5 h-1.5 rounded-full bg-primary inline-block" />
-            Dot = forthcoming event (hover for name)
+          <p className="text-xs text-muted-foreground mt-2 flex items-center gap-1.5">
+            <span className="w-1.5 h-1.5 rounded-full bg-sign-deep inline-block" />
+            Dot = a members’ event that day
           </p>
         </div>
       )}

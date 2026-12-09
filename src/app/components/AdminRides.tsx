@@ -11,12 +11,13 @@ import {
   Bike,
   Phone,
   MapPin,
-  Loader2,
 } from "lucide-react";
 import { Ride } from "../data/mockData";
 import { fetchRides, fetchRideBookings, deleteRide, type RideBooking } from "../data/rides";
-import { formatDate, formatTime } from "../lib/format";
-import { btn } from "../lib/ui";
+import { formatDate, formatTime, todayIndia } from "../lib/format";
+import { btn, field } from "../lib/ui";
+import { LogoLoader, PageLoader } from "./LogoLoader";
+import { confirmAction, notifyError } from "./Feedback";
 
 type Filter = "all" | "upcoming" | "completed";
 
@@ -49,7 +50,7 @@ export function AdminRides() {
 
   useEffect(load, []);
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayIndia();
   const isDone = (r: Ride) => Boolean(r.completed) || r.date < todayStr;
 
   const shown = useMemo(() => {
@@ -88,14 +89,18 @@ export function AdminRides() {
 
   const handleRemove = async (r: Ride) => {
     const label = `${r.from} → ${r.to} on ${formatDate(r.date)}`;
-    if (!window.confirm(`Remove this ride?\n\n${label}\n\nThis also removes its bookings.`)) {
-      return;
-    }
+    const ok = await confirmAction({
+      title: "Remove this ride?",
+      body: `${label}\n\nThis also removes its bookings.`,
+      confirmLabel: "Remove ride",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteRide(r.id);
       setRides((list) => list.filter((x) => x.id !== r.id));
     } catch (e) {
-      alert(e instanceof Error ? e.message : "Could not remove ride");
+      notifyError(e, "Could not remove ride");
     }
   };
 
@@ -108,7 +113,7 @@ export function AdminRides() {
   return (
     <div>
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 mb-4">
-        <h2 className="text-lg font-semibold">
+        <h2 className="text-xl">
           All rides <span className="text-muted-foreground font-normal">({shown.length})</span>
         </h2>
         <div className="relative sm:w-72">
@@ -117,19 +122,19 @@ export function AdminRides() {
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search route or driver…"
-            className="w-full pl-9 pr-4 py-2 text-sm border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+            className={`${field} pl-9 pr-4`}
           />
         </div>
       </div>
 
-      <div className="inline-flex items-center gap-1 bg-muted/60 border border-border rounded-full p-1 mb-5">
+      <div className="inline-flex items-center gap-1 rounded-md bg-muted p-1 mb-5">
         {filters.map((f) => (
           <button
             key={f.key}
             onClick={() => setFilter(f.key)}
-            className={`px-3 py-1.5 rounded-full text-sm font-medium transition-colors ${
+            className={`h-9 px-3 rounded-[5px] text-sm font-bold transition-colors ${
               filter === f.key
-                ? "bg-card text-foreground shadow-sm"
+                ? "bg-card text-foreground"
                 : "text-muted-foreground hover:text-foreground"
             }`}
           >
@@ -139,19 +144,15 @@ export function AdminRides() {
       </div>
 
       {error && (
-        <div className="mb-4 text-sm bg-red-50 border border-red-200 text-red-700 rounded-lg p-3">
+        <div className="mb-4 text-sm bg-destructive/10 border border-destructive/30 text-destructive rounded-lg p-3">
           {error}
         </div>
       )}
 
       {loading ? (
-        <div className="space-y-3">
-          {[0, 1, 2].map((i) => (
-            <div key={i} className="bg-card border border-border rounded-xl h-24 animate-pulse" />
-          ))}
-        </div>
+        <PageLoader />
       ) : shown.length === 0 ? (
-        <div className="bg-card border border-border rounded-xl p-8 text-center text-muted-foreground">
+        <div className="bg-card border border-border rounded-lg p-8 text-center text-muted-foreground">
           {query.trim() ? "No rides match that search." : "No rides yet."}
         </div>
       ) : (
@@ -163,12 +164,12 @@ export function AdminRides() {
             return (
               <div
                 key={r.id}
-                className={`bg-card border rounded-xl ${done ? "border-border" : "border-primary"}`}
+                className={`bg-card border rounded-lg ${done ? "border-border" : "border-primary"}`}
               >
                 <div className="p-4 flex items-start justify-between gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2 flex-wrap mb-1">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-full bg-primary/10 text-primary">
+                      <span className="inline-flex items-center gap-1.5 text-xs font-medium px-2 py-0.5 rounded-[4px] font-bold bg-sign/20 text-sign-ink">
                         {r.vehicleType === "2-wheeler" ? (
                           <Bike className="w-3.5 h-3.5" />
                         ) : (
@@ -177,12 +178,12 @@ export function AdminRides() {
                         {r.driver.name}
                       </span>
                       {done && (
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-muted text-muted-foreground">
+                        <span className="text-xs px-2 py-0.5 rounded-[4px] font-bold bg-muted text-muted-foreground">
                           {r.completed ? "Completed" : "Past"}
                         </span>
                       )}
                       {r.started && !done && (
-                        <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700">
+                        <span className="text-xs px-2 py-0.5 rounded-[4px] font-bold bg-go/10 text-go">
                           On the way
                         </span>
                       )}
@@ -239,7 +240,7 @@ export function AdminRides() {
                   <div className="border-t border-border px-4 py-3">
                     {loadingBookings && !rows ? (
                       <p className="text-sm text-muted-foreground flex items-center gap-2">
-                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <LogoLoader size={22} label="" />
                         Loading…
                       </p>
                     ) : !rows || rows.length === 0 ? (
@@ -263,16 +264,16 @@ export function AdminRides() {
                               </p>
                               {b.pickup_label && (
                                 <p className="text-xs text-muted-foreground truncate mt-0.5 flex items-center gap-1">
-                                  <MapPin className="w-3 h-3 shrink-0 text-primary" />
+                                  <MapPin className="w-3 h-3 shrink-0 text-sign-ink" />
                                   {b.pickup_label}
                                 </p>
                               )}
                             </div>
                             <div className="flex items-center gap-2 shrink-0">
                               <span
-                                className={`text-xs px-2 py-0.5 rounded-full ${
+                                className={`text-xs px-2 py-0.5 rounded-[4px] font-bold ${
                                   b.status === "accepted"
-                                    ? "bg-primary/15 text-primary"
+                                    ? "bg-sign/20 text-sign-ink"
                                     : "bg-muted text-muted-foreground"
                                 }`}
                               >
@@ -282,7 +283,7 @@ export function AdminRides() {
                                 <a
                                   href={`tel:${b.passenger_phone.replace(/[^+\d]/g, "")}`}
                                   aria-label={`Call ${b.passenger_name}`}
-                                  className="p-1.5 rounded-full bg-primary/10 text-primary hover:bg-primary/20 transition-colors"
+                                  className="p-1.5 rounded-md bg-sign text-ink hover:bg-sign-deep transition-colors"
                                 >
                                   <Phone className="w-3.5 h-3.5" />
                                 </a>

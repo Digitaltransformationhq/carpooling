@@ -1,82 +1,101 @@
 @custom-variant dark (&:is(.dark *));
 
+/*
+ * CACommute — "Road-sign yellow"
+ *
+ * The brand colour is the yellow of a road sign or a lane marking, and it is
+ * used the way the road uses it: flat, solid, with black on top, and only where
+ * something needs your attention. Everything else is paper and ink.
+ *
+ *   paper    warm off-white page
+ *   ink      near-black text and dark surfaces (the "asphalt")
+ *   sign     the yellow — primary action, active state, route line, points
+ *
+ * Type is Overpass, a free face drawn from Highway Gothic (the lettering on
+ * road signs). Times and counts use its tabular figures (.tnum) so columns
+ * line up — no monospace.
+ */
+/*
+ * "Overpass Text": the same Overpass files Google Fonts serves (index.html),
+ * with the vertical metrics balanced. Overpass sits its capitals ~0.1em above
+ * the middle of the line, so text looked higher than icons beside it in
+ * buttons, pills and the header. ascent 98% / descent 28% keeps the same total
+ * height (126%) but centres the capitals (70% tall) in it.
+ */
+@font-face {
+  font-family: "Overpass Text";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/overpass/v19/qFdH35WCmI96Ajtm81GlU9s.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  ascent-override: 98%;
+  descent-override: 28%;
+}
+@font-face {
+  font-family: "Overpass Text";
+  font-style: normal;
+  font-weight: 400 900;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/overpass/v19/qFdH35WCmI96Ajtm81GrU9vyww.woff2) format("woff2");
+  unicode-range: U+0100-02BA, U+02BD-02C5, U+02C7-02CC, U+02CE-02D7, U+02DD-02FF, U+0304, U+0308, U+0329, U+1D00-1DBF, U+1E00-1E9F, U+1EF2-1EFF, U+2020, U+20A0-20AB, U+20AD-20C4, U+2113, U+2C60-2C7F, U+A720-A7FF;
+  ascent-override: 98%;
+  descent-override: 28%;
+}
+@font-face {
+  font-family: "Overpass Text";
+  font-style: italic;
+  font-weight: 700 900;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/overpass/v19/qFdB35WCmI96Ajtm81GgY9nqxw.woff2) format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+  ascent-override: 98%;
+  descent-override: 28%;
+}
+
 :root {
   color-scheme: light;
   --font-size: 16px;
-  --background: #ffffff;
-  --foreground: #1c1d22;
+
+  --paper: #f4f2ec;
+  --paper-2: #ebe8df;
+  --ink: #16150f;
+  --ink-2: #3b392f;
+  --asphalt: #1c1b17;
+  --asphalt-2: #2a2924;
+  --sign: #ffc20e;
+  --sign-deep: #f0b000;
+  --sign-ink: #7a5600; /* yellow-family text that stays readable on paper */
+  --go: #1d7a4b;
+
+  --background: var(--paper);
+  --foreground: var(--ink);
   --card: #ffffff;
-  --card-foreground: #1c1d22;
+  --card-foreground: var(--ink);
   --popover: #ffffff;
-  --popover-foreground: #1c1d22;
-  --primary: #eab308;          /* vibrant yellow accent */
-  --primary-foreground: #1c1d22; /* dark text on yellow */
-  --secondary: #f4f4f6;
-  --secondary-foreground: #1c1d22;
-  --muted: #f2f3f5;
-  --muted-foreground: #6b7280;
-  --accent: #f3f4f6;
-  --accent-foreground: #1c1d22;
-  --destructive: #d4183d;
+  --popover-foreground: var(--ink);
+  --primary: var(--sign);
+  --primary-foreground: var(--ink);
+  --secondary: var(--paper-2);
+  --secondary-foreground: var(--ink);
+  --muted: #ecE9e1;
+  --muted-foreground: #6c685c;
+  --accent: #efece4;
+  --accent-foreground: var(--ink);
+  --destructive: #c0341d;
   --destructive-foreground: #ffffff;
-  --border: rgba(0, 0, 0, 0.1);
-  --input: transparent;
-  --input-background: #f7f7f9;
+  --border: #dfdbcf;
+  --border-strong: #c9c4b5;
+  --input: #d6d1c3;
+  --input-background: #ffffff;
   --switch-background: #cbced4;
   --font-weight-medium: 500;
   --font-weight-normal: 400;
-  --ring: #eab308;
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --radius: 0.75rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #1c1d22;
-  --sidebar-primary: #eab308;
-  --sidebar-primary-foreground: #1c1d22;
-  --sidebar-accent: #f3f4f6;
-  --sidebar-accent-foreground: #1c1d22;
-  --sidebar-border: rgba(0, 0, 0, 0.1);
-  --sidebar-ring: #eab308;
-}
+  --ring: var(--ink);
+  --radius: 0.625rem;
 
-.dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.145 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.145 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.985 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.396 0.141 25.723);
-  --destructive-foreground: oklch(0.637 0.237 25.331);
-  --border: oklch(0.269 0 0);
-  --input: oklch(0.269 0 0);
-  --ring: oklch(0.439 0 0);
-  --font-weight-medium: 500;
-  --font-weight-normal: 400;
-  --chart-1: oklch(0.488 0.243 264.376);
-  --chart-2: oklch(0.696 0.17 162.48);
-  --chart-3: oklch(0.769 0.188 70.08);
-  --chart-4: oklch(0.627 0.265 303.9);
-  --chart-5: oklch(0.645 0.246 16.439);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(0.269 0 0);
-  --sidebar-ring: oklch(0.439 0 0);
+  --font-sans: "Overpass Text", "Overpass", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-mono: var(--font-sans);
 }
 
 @theme inline {
@@ -97,27 +116,30 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: var(--destructive-foreground);
   --color-border: var(--border);
+  --color-border-strong: var(--border-strong);
   --color-input: var(--input);
   --color-input-background: var(--input-background);
   --color-switch-background: var(--switch-background);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
+
+  --color-paper: var(--paper);
+  --color-paper-2: var(--paper-2);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-asphalt: var(--asphalt);
+  --color-asphalt-2: var(--asphalt-2);
+  --color-sign: var(--sign);
+  --color-sign-deep: var(--sign-deep);
+  --color-sign-ink: var(--sign-ink);
+  --color-go: var(--go);
+
+  --font-sans: var(--font-sans);
+  --font-mono: var(--font-mono);
+
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 }
 
 @layer base {
@@ -127,18 +149,12 @@
 
   body {
     @apply bg-background text-foreground;
-    background-image:
-      radial-gradient(55% 40% at 50% -6%, rgba(234, 179, 8, 0.1), transparent 70%);
-    background-attachment: fixed;
+    font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
 
-  /* Backstop against sideways page scroll. One element that can't shrink (a
-     long address in a nowrap/truncate line, say) otherwise widens the whole
-     document: every `mx-auto` section then centres on that wider box, so the
-     hero and navbar sit left of centre with a white gutter beside them.
-     `clip` rather than `hidden` because it doesn't create a scroll container,
-     so `position: sticky/fixed` and scrollIntoView keep working. This is a
-     safety net — overflow still gets fixed at the component that causes it. */
+  /* Backstop against sideways page scroll; `clip` keeps sticky/fixed working. */
   html,
   body {
     overflow-x: clip;
@@ -146,139 +162,165 @@
 
   html {
     font-size: var(--font-size);
-    font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: var(--font-sans);
   }
 
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
   h1 {
-    font-size: var(--text-2xl);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-size: var(--text-3xl);
   }
-
   h2 {
-    font-size: var(--text-xl);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-size: var(--text-2xl);
   }
-
   h3 {
     font-size: var(--text-lg);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    letter-spacing: -0.01em;
+    line-height: 1.25;
   }
-
   h4 {
     font-size: var(--text-base);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    line-height: 1.3;
   }
 
   label {
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-size: var(--text-sm);
+    font-weight: 600;
+    line-height: 1.4;
   }
 
   button {
+    font-weight: 600;
+    line-height: 1.4;
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+
+  input,
+  select,
+  textarea {
     font-size: var(--text-base);
-    font-weight: var(--font-weight-medium);
-    line-height: 1.5;
+    font-weight: 400;
+    line-height: 1.4;
   }
 
-  input {
-    font-size: var(--text-base);
-    font-weight: var(--font-weight-normal);
-    line-height: 1.5;
+  ::selection {
+    background: var(--sign);
+    color: var(--ink);
   }
-}
 
-/* Animated route connector — a dark→light yellow wave flowing
-   from origin (left) to destination (right), shown only through the dashes. */
-@keyframes route-flow {
-  from {
-    background-position: -25% 0;
-  }
-  to {
-    background-position: 125% 0;
+  :focus-visible {
+    outline: 2px solid var(--ink);
+    outline-offset: 2px;
   }
 }
 
-.route-flow {
-  /* base white (light) line */
-  background-color: #e5e7eb;
-  /* a solid yellow segment that travels across the line (no glow) */
-  background-image: linear-gradient(to right, var(--primary), var(--primary));
-  background-repeat: no-repeat;
-  background-size: 26% 100%;
-  /* dashes act only as a window onto the one continuous line */
-  -webkit-mask-image: repeating-linear-gradient(to right, #000 0 14px, transparent 14px 19px);
-  mask-image: repeating-linear-gradient(to right, #000 0 14px, transparent 14px 19px);
-  animation: route-flow 1.8s linear infinite;
+@layer utilities {
+  /* Numbers that should line up like a timetable. */
+  .tnum {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: "tnum" 1;
+  }
+
+  /* A lane marking: a static dashed yellow line. Used as a divider on dark
+     surfaces and as the route line between two stops. */
+  .lane {
+    background-image: repeating-linear-gradient(
+      to right,
+      var(--sign) 0 18px,
+      transparent 18px 30px
+    );
+    height: 3px;
+  }
+  .lane-v {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      var(--sign) 0 6px,
+      transparent 6px 10px
+    );
+    width: 2px;
+  }
+  .lane-v-still {
+    background-image: repeating-linear-gradient(
+      to bottom,
+      var(--border-strong) 0 6px,
+      transparent 6px 10px
+    );
+    width: 2px;
+  }
+
+  /* Road-sign diamond, the section marker. */
+  .diamond {
+    display: inline-block;
+    width: 0.55rem;
+    height: 0.55rem;
+    background: var(--sign);
+    transform: rotate(45deg);
+    flex-shrink: 0;
+  }
+
+  /* Faint asphalt grain so the dark bands aren't flat digital black. */
+  .asphalt {
+    background-color: var(--asphalt);
+    background-image:
+      radial-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      radial-gradient(rgba(255, 255, 255, 0.025) 1px, transparent 1px);
+    background-size: 3px 3px, 7px 7px;
+    background-position: 0 0, 1px 2px;
+    color: #f4f2ec;
+  }
+
+  /* Hazard edge, for the yellow call-to-action band. */
+  .hazard {
+    background-image: repeating-linear-gradient(
+      -45deg,
+      var(--ink) 0 10px,
+      var(--sign) 10px 20px
+    );
+  }
 }
 
+/* ---------- Logo loader (components/LogoLoader.tsx): the mark builds itself, on a loop ---------- */
+.cal .cal-road, .cal .cal-c { stroke-dashoffset: 1.02; }
+.cal .cal-road { animation: cal-road 2.6s cubic-bezier(.22,.8,.3,1) infinite; }
+.cal .cal-c { animation: cal-c 2.6s cubic-bezier(.65,0,.35,1) infinite; }
+.cal .cal-a { animation: cal-a 2.6s infinite; }
+.cal .cal-dot { transform-box: fill-box; transform-origin: 50% 100%; animation: cal-dot 2.6s infinite; }
+.cal .cal-lane { animation: cal-lane 2.6s cubic-bezier(.2,.7,.3,1) infinite; }
+.cal .cal-all { animation: cal-all 2.6s ease-in-out infinite; }
+@keyframes cal-road { 0% { stroke-dashoffset: 1.02; } 24%, 100% { stroke-dashoffset: 0; } }
+@keyframes cal-lane { 0% { stroke-dashoffset: 80; } 40%, 100% { stroke-dashoffset: 0; } }
+@keyframes cal-c { 0%, 12% { stroke-dashoffset: 1.02; } 42%, 100% { stroke-dashoffset: 0; } }
+@keyframes cal-a {
+  0%, 32% { transform: translateY(260px); animation-timing-function: cubic-bezier(.2,.8,.3,1); }
+  48% { transform: translateY(-10px); animation-timing-function: ease-in-out; }
+  54%, 100% { transform: translateY(0); }
+}
+@keyframes cal-dot {
+  0%, 48% { transform: translateY(-300px); opacity: 0; animation-timing-function: cubic-bezier(.5,0,1,.6); }
+  49% { opacity: 1; }
+  60% { transform: translateY(0) scale(1.18, .78); animation-timing-function: ease-out; }
+  65% { transform: translateY(-16px) scale(.96, 1.05); animation-timing-function: ease-in; }
+  70%, 100% { transform: translateY(0) scale(1); opacity: 1; }
+}
+@keyframes cal-all { 0%, 84% { opacity: 1; } 96%, 100% { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) {
-  .route-flow {
-    animation: none;
-  }
+  .cal .cal-road, .cal .cal-c, .cal .cal-lane { animation: none; stroke-dashoffset: 0; }
+  .cal .cal-a, .cal .cal-dot { animation: none; }
+  .cal .cal-all { animation: cal-breathe 1.6s ease-in-out infinite; }
+  @keyframes cal-breathe { 50% { opacity: .45; } }
 }
 
-/* Static dashed line for completed rides (no animation, muted color). */
-.route-still {
-  background-color: #c4c7cf;
-  -webkit-mask-image: repeating-linear-gradient(to right, #000 0 14px, transparent 14px 19px);
-  mask-image: repeating-linear-gradient(to right, #000 0 14px, transparent 14px 19px);
-}
-
-/* A glowing yellow light that travels smoothly around a card's grey outline.
-   A short bright arc on a rotating conic gradient, masked to the border ring so
-   it rides the rounded outline with smooth corners. `inset: -1px` puts it right
-   on the card's 1px grey border. */
-@property --beam-angle {
-  syntax: "<angle>";
-  initial-value: 0deg;
-  inherits: false;
-}
-
-@keyframes beam-run {
-  to {
-    --beam-angle: 360deg;
-  }
-}
-
-.search-glow {
-  position: relative;
-}
-
-.search-glow::before {
-  content: "";
-  position: absolute;
-  inset: -1px;
-  border-radius: inherit;
-  padding: 2px;
-  pointer-events: none;
-  background: conic-gradient(
-    from var(--beam-angle),
-    transparent 0deg,
-    transparent 290deg,
-    #fbbf24 328deg,
-    #fde047 345deg,
-    #fbbf24 352deg,
-    transparent 360deg
-  );
-  -webkit-mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor;
-  mask:
-    linear-gradient(#000 0 0) content-box,
-    linear-gradient(#000 0 0);
-  mask-composite: exclude;
-  filter: drop-shadow(0 0 4px rgba(245, 158, 11, 0.9));
-  animation: beam-run 8s linear infinite;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .search-glow::before {
-    animation: none;
-  }
-}
+/* ---------- In-app messages and confirm dialog (components/Feedback.tsx) ---------- */
+.fb-in { animation: fb-in 0.2s cubic-bezier(.2,.8,.3,1); }
+@keyframes fb-in { from { opacity: 0; transform: translateY(8px); } }
+@media (prefers-reduced-motion: reduce) { .fb-in { animation: none; } }

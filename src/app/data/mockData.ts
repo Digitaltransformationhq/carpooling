@@ -19,6 +19,8 @@ export interface Ride {
   preferences: string[];
   completed?: boolean;
   started?: boolean;
+  /** Metres along `route` of the last pickup the driver has passed (GPS). */
+  reachedAlong?: number | null;
   bookedSeats?: number;
   /** Driving route polyline as [lng,lat] pairs (when the ride was geocoded). */
   route?: [number, number][];

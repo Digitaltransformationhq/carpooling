@@ -169,3 +169,57 @@ export function distanceToRoute(point: LatLng, route: Polyline): number {
   const lat0 = route[Math.floor(route.length / 2)][1];
   return nearestOnRoute(point, route, lat0).dist;
 }
+
+/** How far along `route` (metres) the point closest to `point` sits. */
+export function alongRoute(point: LatLng, route: Polyline): number {
+  if (!route || route.length < 2) return 0;
+  const lat0 = route[Math.floor(route.length / 2)][1];
+  return nearestOnRoute(point, route, lat0).along;
+}
+
+export interface TripLeg {
+  /** Road-following polyline for this stretch, [lng,lat] pairs. */
+  path: Polyline;
+  /** Metres. */
+  distance: number;
+}
+
+const tripCache = new Map<string, TripLeg[]>();
+
+/**
+ * Shortest driving route through every stop in order, split into legs
+ * (start → stop 1 → stop 2 → … → end). Free OSRM service; cached per stop set.
+ * Returns null when routing fails, so callers can fall back to the stored route.
+ */
+export async function routeThrough(stops: LatLng[]): Promise<TripLeg[] | null> {
+  if (stops.length < 2) return null;
+  const coords = stops.map((s) => `${s.lng.toFixed(6)},${s.lat.toFixed(6)}`).join(";");
+  const hit = tripCache.get(coords);
+  if (hit) return hit;
+  try {
+    const res = await fetch(
+      `https://router.project-osrm.org/route/v1/driving/${coords}` +
+        `?overview=false&steps=true&geometries=geojson`
+    );
+    const data = await res.json();
+    const legs = data.routes?.[0]?.legs as
+      | { distance: number; steps: { geometry: { coordinates: Polyline } }[] }[]
+      | undefined;
+    if (!Array.isArray(legs) || legs.length !== stops.length - 1) return null;
+    const out: TripLeg[] = legs.map((leg) => {
+      const path: Polyline = [];
+      for (const step of leg.steps) {
+        for (const c of step.geometry.coordinates) {
+          const last = path[path.length - 1];
+          if (!last || last[0] !== c[0] || last[1] !== c[1]) path.push(c);
+        }
+      }
+      return { path, distance: leg.distance };
+    });
+    if (out.some((l) => l.path.length < 2)) return null;
+    tripCache.set(coords, out);
+    return out;
+  } catch {
+    return null;
+  }
+}

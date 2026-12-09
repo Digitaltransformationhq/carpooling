@@ -53,15 +53,15 @@ export function RideAlertsNudge({
 
   return (
     <div
-      className={`flex items-start gap-3 border border-primary/40 bg-primary/5 rounded-xl p-4 ${className}`}
+      className={`flex items-start gap-3 border-l-4 border-sign bg-card border-y border-r border-y-border border-r-border rounded-lg p-4 ${className}`}
     >
-      <div className="w-9 h-9 rounded-full bg-primary/15 flex items-center justify-center shrink-0">
-        <Bell className="w-4 h-4 text-primary" />
+      <div className="w-9 h-9 rounded-md bg-sign flex items-center justify-center shrink-0">
+        <Bell className="w-4 h-4 text-ink" />
       </div>
       <div className="min-w-0 flex-1">
-        <p className="font-medium">Turn on ride alerts</p>
+        <p className="font-extrabold">Turn on ride alerts</p>
         <p className="text-sm text-muted-foreground mt-0.5">{message}</p>
-        {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+        {error && <p className="text-sm text-destructive mt-2">{error}</p>}
         <div className="flex items-center gap-2 mt-3">
           <button
             onClick={() => run(enablePush)}
@@ -107,22 +107,22 @@ export function RideAlertsSettings() {
   const on = state === "on";
 
   return (
-    <div className="rounded-2xl border border-border/60 bg-card p-6 shadow-sm md:p-8">
+    <div className="rounded-lg border border-border bg-card p-6 md:p-8">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
-          <h2 className="text-xl font-semibold flex items-center gap-2">
-            {on ? <Bell className="w-5 h-5 text-primary" /> : <BellOff className="w-5 h-5 text-muted-foreground" />}
+          <h2 className="text-xl flex items-center gap-2">
+            {on ? <Bell className="w-5 h-5 text-ink" /> : <BellOff className="w-5 h-5 text-muted-foreground" />}
             Ride alerts
           </h2>
           <p className="text-sm text-muted-foreground mt-2">
             Browser notifications, even when CACommute is closed: seat requests, accepted or
-            declined requests, ride started, cancelled or completed, and a reminder 30 minutes
+            declined requests, ride started, cancelled or completed, and a reminder an hour
             before departure.
           </p>
-          <p className={`text-sm mt-3 ${on ? "text-green-600" : "text-foreground"}`}>
+          <p className={`text-sm mt-3 ${on ? "text-go" : "text-foreground"}`}>
             {STATUS_TEXT[state]}
           </p>
-          {error && <p className="text-sm text-red-600 mt-2">{error}</p>}
+          {error && <p className="text-sm text-destructive mt-2">{error}</p>}
         </div>
         {(state === "on" || state === "off") && (
           <button

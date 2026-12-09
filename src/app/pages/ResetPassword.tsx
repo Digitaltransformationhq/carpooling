@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router";
-import { AlertTriangle, CheckCircle2, Eye, EyeOff, Loader2, Lock } from "lucide-react";
+import { AlertTriangle, CheckCircle2, Eye, EyeOff, Lock } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
 import { useAuthModal } from "../context/AuthModalContext";
-import { btn } from "../lib/ui";
+import { btn, field } from "../lib/ui";
+import { LogoLoader } from "../components/LogoLoader";
 
 /**
  * What the browser arrived with, captured at module load: supabase-js strips
@@ -114,14 +115,14 @@ export function ResetPassword() {
 
   return (
     <div className="max-w-md mx-auto px-4 py-12">
-      <div className="bg-card border border-primary rounded-2xl shadow-xl shadow-primary/5 p-8">
+      <div className="bg-card border border-border rounded-lg  p-8">
         <div className="flex flex-col items-center text-center mb-6">
           <img
             src="/logo.png"
             alt="CACommute"
-            className="w-16 h-16 rounded-xl object-cover mb-3"
+            className="w-16 h-16 rounded-lg object-cover mb-3"
           />
-          <h1 className="text-2xl font-bold">
+          <h1 className="text-3xl font-black tracking-[-0.03em]">
             {done ? "Password updated" : "Set a new password"}
           </h1>
           <p className="text-muted-foreground text-sm mt-1">
@@ -139,14 +140,14 @@ export function ResetPassword() {
 
         {status === "checking" && (
           <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground py-6">
-            <Loader2 className="w-4 h-4 animate-spin" />
+            <LogoLoader size={28} label="" />
             Checking your reset link…
           </div>
         )}
 
         {status === "invalid" && (
           <div className="text-center">
-            <div className="flex items-start gap-3 text-sm bg-red-50 border border-red-200 text-red-700 rounded-lg p-3 text-left">
+            <div className="flex items-start gap-3 text-sm bg-destructive/10 border border-destructive/30 text-destructive rounded-lg p-3 text-left">
               <AlertTriangle className="w-5 h-5 shrink-0 mt-0.5" />
               <span>
                 {error || "This reset link is invalid or has expired."} Request a new one from
@@ -165,7 +166,7 @@ export function ResetPassword() {
 
         {status === "valid" && done && (
           <div className="text-center">
-            <div className="flex items-center justify-center gap-2 text-sm bg-green-50 border border-green-200 text-green-700 rounded-lg p-3">
+            <div className="flex items-center justify-center gap-2 text-sm bg-go/10 border border-go/30 text-go rounded-lg p-3">
               <CheckCircle2 className="w-5 h-5 shrink-0" />
               Your password has been changed.
             </div>
@@ -182,7 +183,7 @@ export function ResetPassword() {
         {status === "valid" && !done && (
           <>
             {error && (
-              <div className="mb-4 text-sm bg-red-50 border border-red-200 text-red-700 rounded-lg p-3">
+              <div className="mb-4 text-sm bg-destructive/10 border border-destructive/30 text-destructive rounded-lg p-3">
                 {error}
               </div>
             )}
@@ -200,7 +201,7 @@ export function ResetPassword() {
                     required
                     minLength={6}
                     autoComplete="new-password"
-                    className="w-full pl-10 pr-10 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                    className={`${field} pl-10 pr-10`}
                   />
                   <button
                     type="button"
@@ -226,7 +227,7 @@ export function ResetPassword() {
                     required
                     minLength={6}
                     autoComplete="new-password"
-                    className="w-full pl-10 pr-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
+                    className={`${field} pl-10 pr-4`}
                   />
                 </div>
               </div>
@@ -236,7 +237,7 @@ export function ResetPassword() {
                 disabled={busy || !configured}
                 className={`${btn("primary", "lg")} w-full`}
               >
-                {busy && <Loader2 className="w-4 h-4 animate-spin" />}
+                {busy && <LogoLoader tone="current" size={18} label="" />}
                 {busy ? "Updating…" : "Update password"}
               </button>
             </form>

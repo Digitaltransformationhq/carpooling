@@ -1,3 +1,4 @@
+import { isDemoRideId, demoRide, demoRideBookings, demoMyBookings } from "./devDemo";
 import { supabase } from "../lib/supabase";
 import {
   geocode,
@@ -8,6 +9,7 @@ import {
   type LatLng,
 } from "../lib/geo";
 import { Ride } from "./mockData";
+import { todayIndia } from "../lib/format";
 
 /** Shape of a row in the `rides` table. */
 interface RideRow {
@@ -32,6 +34,7 @@ interface RideRow {
   started?: boolean | null;
   booked_seats?: number | null;
   route_geom?: Polyline | null;
+  reached_along_m?: number | null;
 }
 
 function mapRow(r: RideRow): Ride {
@@ -58,6 +61,7 @@ function mapRow(r: RideRow): Ride {
     started: Boolean(r.started),
     bookedSeats: r.booked_seats ?? 0,
     route: r.route_geom ?? undefined,
+    reachedAlong: r.reached_along_m ?? null,
   };
 }
 
@@ -72,13 +76,7 @@ export async function fetchRides(): Promise<Ride[]> {
   return (data as RideRow[]).map(mapRow);
 }
 
-/** Today as a local YYYY-MM-DD string (so past rides drop off at local midnight). */
-function todayStr(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
+const todayStr = todayIndia;
 
 /** Most recently published rides first (for the home page). Excludes completed and past rides. */
 export async function fetchRecentRides(limit = 10): Promise<Ride[]> {
@@ -97,6 +95,7 @@ export async function fetchRecentRides(limit = 10): Promise<Ride[]> {
 }
 
 export async function fetchRideById(id: string): Promise<Ride | null> {
+  if (isDemoRideId(id)) return demoRide(id);
   if (!supabase) return null;
   const { data, error } = await supabase.from("rides").select("*").eq("id", id).maybeSingle();
   if (error) throw error;
@@ -319,6 +318,26 @@ export async function markRideStarted(rideId: string): Promise<void> {
   if (error) throw error;
 }
 
+/**
+ * Save how far a started ride has got (driver only). `nextBookingId` is the
+ * booking whose pickup comes next — the database sends that rider a
+ * "You're next" alert. Only a distance is stored, never a location.
+ */
+export async function saveRideProgress(
+  rideId: string,
+  reachedAlong: number,
+  nextBookingId: string | null
+): Promise<void> {
+  if (!supabase || isDemoRideId(rideId)) return;
+  const { error } = await supabase
+    .from("rides")
+    .update({ reached_along_m: Math.round(reachedAlong), next_stop_booking: nextBookingId })
+    .eq("id", rideId);
+  // Before ride_progress.sql is run the columns don't exist yet; progress is
+  // a nicety, so never let it break the ride page.
+  if (error) console.warn("Ride progress not saved:", error.message);
+}
+
 /** Undo "start" — puts the ride back to Upcoming so it's discoverable again. */
 export async function markRideNotStarted(rideId: string): Promise<void> {
   if (!supabase) throw new Error("Supabase isn't connected.");
@@ -403,6 +422,7 @@ export async function acceptBooking(bookingId: string): Promise<void> {
 
 /** Requests + confirmed riders on a ride (visible to the ride's driver). */
 export async function fetchRideBookings(rideId: string): Promise<RideBooking[]> {
+  if (isDemoRideId(rideId)) return demoRideBookings(rideId);
   if (!supabase) return [];
   const { data, error } = await supabase
     .from("bookings")
@@ -422,6 +442,7 @@ export async function removeBooking(bookingId: string): Promise<void> {
 
 /** The current user's own bookings/requests on a ride. */
 export async function fetchMyBookings(rideId: string): Promise<RideBooking[]> {
+  if (isDemoRideId(rideId)) return demoMyBookings(rideId);
   if (!supabase) return [];
   const { data: auth } = await supabase.auth.getUser();
   if (!auth.user) return [];

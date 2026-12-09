@@ -6,7 +6,9 @@ import { RideCard } from "../components/RideCard";
 import { EmptyState } from "../components/EmptyState";
 import { Ride } from "../data/mockData";
 import { searchRides } from "../data/rides";
-import { btn } from "../lib/ui";
+import { btn, caption } from "../lib/ui";
+import { relativeDay } from "../components/Road";
+import { PageLoader } from "../components/LogoLoader";
 
 export function SearchResults() {
   const [searchParams] = useSearchParams();
@@ -34,54 +36,67 @@ export function SearchResults() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [from, to, date, passengers, flat, flng, tlat, tlng]);
 
+  const title =
+    from && to ? null : from ? `Rides from ${from}` : to ? `Rides to ${to}` : "All rides";
+
   return (
-    <div className="min-h-screen bg-muted/30">
-      {/* Search Bar */}
-      <div className="bg-card border-b py-6">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          <SearchBar variant="hero" />
+    <div className="pb-20">
+      <div className="asphalt relative z-10">
+        <div className="mx-auto max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+          {/* Keyed on the URL so a new search (or Back) refills the boxes. */}
+          <SearchBar
+            key={searchParams.toString()}
+            variant="compact"
+            initial={{ from, to, date, passengers, fromCoords, toCoords }}
+          />
         </div>
+        <div className="lane" aria-hidden="true" />
       </div>
 
-      {/* Results */}
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        <div className="mb-6">
-          <h1 className="text-2xl font-bold mb-2 break-words">
-            {from && to ? `${from} → ${to}` : "All Available Rides"}
-          </h1>
-          <p className="text-muted-foreground">
-            {loading
-              ? "Searching…"
-              : `${results.length} ${results.length === 1 ? "ride" : "rides"} found`}
+      <div className="mx-auto max-w-7xl px-4 pt-10 sm:px-6 lg:px-8">
+        <div className="mb-6 flex flex-col gap-3 border-b-2 border-ink pb-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="min-w-0">
+            <p className={`${caption} mb-2`}>
+              {date ? relativeDay(date) : "Any day"}
+              {passengers > 1 ? ` · ${passengers} seats` : ""}
+            </p>
+            {title ? (
+              <h1 className="text-3xl font-black tracking-[-0.03em] sm:text-4xl break-words">{title}</h1>
+            ) : (
+              <h1 className="flex flex-wrap items-center gap-x-3 gap-y-1 text-3xl font-black tracking-[-0.03em] sm:text-4xl">
+                <span className="break-words">{from}</span>
+                <span aria-hidden="true" className="text-sign-deep">→</span>
+                <span className="break-words">{to}</span>
+              </h1>
+            )}
+          </div>
+          <p className="shrink-0 tnum text-sm font-semibold text-muted-foreground">
+            {loading ? "Searching…" : `${results.length} ${results.length === 1 ? "ride" : "rides"}`}
           </p>
         </div>
 
-        {loading && (
-          <div className="bg-card border border-primary rounded-lg p-12 text-center text-muted-foreground">
-            Loading rides…
-          </div>
-        )}
-
-        {!loading && (
-          <div className="space-y-4">
+        {loading ? (
+          <PageLoader />
+        ) : results.length > 0 ? (
+          <div className="space-y-3">
             {results.map((ride) => (
               <RideCard key={ride.id} ride={ride} />
             ))}
           </div>
-        )}
-
-        {!loading && results.length === 0 && (
+        ) : (
           <EmptyState
-            title="No rides on this route yet"
-            body="Nothing matches those dates. Try a wider date range — or publish the trip yourself and let someone claim a seat."
+            title="No one's driving this way yet"
+            body="Try another day, or search with just your pickup to see every ride passing by. Making the trip yourself? Post it and let members ask for a seat."
             actions={
               <>
-                <Link to="/publish" className={btn("primary")}>
-                  <Car className="w-4 h-4" />
-                  Publish this ride
+                <Link
+                  to={`/publish${to ? `?to=${encodeURIComponent(to)}${date ? `&date=${date}` : ""}` : ""}`}
+                  className={btn("primary")}
+                >
+                  Offer this ride
                 </Link>
                 <Link to="/search" className={btn("ghost")}>
-                  Browse all rides
+                  See all rides
                 </Link>
               </>
             }

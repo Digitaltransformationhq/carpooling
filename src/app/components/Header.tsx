@@ -1,171 +1,199 @@
-import { Link, NavLink, useNavigate } from "react-router";
-import { User, Menu, X, Award } from "lucide-react";
-import { useState } from "react";
+import { Link, NavLink, useLocation } from "react-router";
+import { Menu, X, Plus } from "lucide-react";
+import { useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { useAuthModal } from "../context/AuthModalContext";
 import { Avatar } from "./Avatar";
 import { btn } from "../lib/ui";
 
+/** Desktop nav link: ink text, with a yellow lane under the active one. */
 const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-  `px-3.5 py-2 rounded-full text-sm font-medium transition-colors ${
+  `relative h-16 inline-flex items-center px-1 text-[15px] font-bold transition-colors ${
     isActive
-      ? "bg-primary/10 text-primary"
-      : "text-foreground/70 hover:text-foreground hover:bg-accent"
+      ? "text-ink after:absolute after:inset-x-0 after:bottom-0 after:h-[4px] after:bg-sign"
+      : "text-ink-2/70 hover:text-ink"
   }`;
 
+const mobileLinkClass = ({ isActive }: { isActive: boolean }) =>
+  `flex items-center justify-between px-5 py-4 text-lg font-extrabold border-b border-border ${
+    isActive ? "text-ink bg-sign/25" : "text-ink-2"
+  }`;
+
+/** The points plate: a small yellow sign with the number in mono. */
+export function PointsPlate({ points, className = "" }: { points: number; className?: string }) {
+  return (
+    <span
+      title="Reward points"
+      className={`inline-flex items-center h-8 rounded-md border border-ink/90 bg-sign pl-2 pr-2.5 text-ink ${className}`}
+    >
+      <span className="tnum text-sm font-bold ">{points}</span>
+      <span className="ml-1 text-xs font-bold">pts</span>
+    </span>
+  );
+}
+
 export function Header() {
-  const navigate = useNavigate();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const { user, profile } = useAuth();
-  const { openLogin } = useAuthModal();
+  const { openLogin, openSignup } = useAuthModal();
+  const { pathname } = useLocation();
   const displayName =
     profile?.full_name ||
     (user?.user_metadata?.full_name as string) ||
     user?.email?.split("@")[0] ||
-    "Profile";
+    "Account";
+  const firstName = displayName.split(" ")[0];
+  const points = profile?.points ?? 0;
+
+  // Close the mobile sheet on navigation and lock the page behind it.
+  useEffect(() => setOpen(false), [pathname]);
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+    };
+  }, [open]);
+
+  const links = [
+    ...(user ? [{ to: "/profile", label: "My Rides" }] : []),
+    { to: "/search", label: "Find a ride" },
+    { to: "/events", label: "Events" },
+    { to: "/connect", label: "Peer Connect" },
+    ...(profile?.is_admin ? [{ to: "/admin", label: "Admin" }] : []),
+  ];
 
   return (
-    <header className="fixed top-0 inset-x-0 z-50 px-3 sm:px-5 pt-3 sm:pt-4">
-      <div className="max-w-7xl mx-auto rounded-2xl border border-border/70 bg-card/75 backdrop-blur-xl shadow-lg shadow-black/5 ring-1 ring-black/5">
-        <div className="px-4 sm:px-6">
-          <div className="flex items-center justify-between h-14">
-            {/* Logo */}
-            <Link to="/" className="flex items-center gap-2.5 shrink-0">
-              <img src="/logo.png" alt="CACommute" className="w-8 h-8 rounded-lg object-cover" />
-              {/* On a phone the bar was a logo and a hamburger with a wide gap
-                  between them, so the name is centred to fill it: taken out of
-                  flow below md (the logo stays left, the menu button right) and
-                  back beside the logo from md up, where the nav owns the
-                  centre. Still inside the link, so tapping it goes home. */}
-              <span className="font-bold text-base sm:text-lg tracking-tight max-md:absolute max-md:left-1/2 max-md:-translate-x-1/2">
-                CACommute
-              </span>
-            </Link>
+    <header className="sticky top-0 z-50 bg-paper/95 backdrop-blur-md border-b border-border">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-8 px-4 sm:px-6 lg:px-8">
+        {/* Wordmark */}
+        <Link to="/" className="flex items-center gap-2.5 shrink-0" aria-label="CACommute home">
+          <img src="/logo.png" alt="" className="h-8 w-8 rounded-md object-cover" />
+          <span className="text-[20px] leading-none tracking-[-0.015em] text-ink">
+            <span className="font-black">CA</span><span className="font-medium">Commute</span>
+          </span>
+        </Link>
 
-            {/* Desktop Navigation */}
-            <nav className="hidden md:flex items-center gap-1 absolute left-1/2 -translate-x-1/2">
-              {user && (
-                <NavLink to="/profile" className={navLinkClass}>
-                  My Rides
-                </NavLink>
-              )}
-              <NavLink to="/events" className={navLinkClass}>
-                Forthcoming Events
-              </NavLink>
-              <NavLink to="/connect" className={navLinkClass}>
-                Peer Connect
-              </NavLink>
-              {profile?.is_admin && (
-                <NavLink to="/admin" className={navLinkClass}>
-                  Admin
-                </NavLink>
-              )}
-            </nav>
+        {/* Desktop nav */}
+        <nav className="hidden md:flex items-center gap-6" aria-label="Main">
+          {links.map((l) => (
+            <NavLink key={l.to} to={l.to} className={navLinkClass}>
+              {l.label}
+            </NavLink>
+          ))}
+        </nav>
 
-            {/* Desktop Actions */}
-            <div className="hidden md:flex items-center gap-2 shrink-0">
-              {user ? (
-                <>
-                  <span
-                    title="Reward points"
-                    className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-primary/10 text-primary font-semibold text-sm"
-                  >
-                    <Award className="w-4 h-4" />
-                    {profile?.points ?? 0}
-                  </span>
-                  <button
-                    onClick={() => navigate("/account")}
-                    title="Your account"
-                    className="flex items-center gap-2 pl-1 pr-3 py-1 rounded-full border border-transparent hover:border-border hover:bg-accent transition-colors"
-                  >
-                    <Avatar src={profile?.avatar_url} name={displayName} className="w-8 h-8" />
-                    <span className="max-w-[8rem] truncate text-sm font-medium">{displayName}</span>
-                  </button>
-                </>
-              ) : (
-                <button onClick={openLogin} className={btn("primary", "sm")}>
-                  <User className="w-4 h-4" />
-                  <span>Log in</span>
-                </button>
-              )}
-            </div>
-
-            {/* Mobile Menu Button */}
-            <button
-              className="md:hidden p-2 -mr-2 rounded-lg hover:bg-accent transition-colors"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle menu"
-            >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
-            </button>
-          </div>
-
-          {/* Mobile Menu */}
-          {mobileMenuOpen && (
-            <div className="md:hidden border-t border-border/70 py-3 space-y-1">
-              {user && (
-                <Link
-                  to="/profile"
-                  className="block px-4 py-2.5 text-foreground/80 hover:bg-accent rounded-xl transition-colors"
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  My Rides
-                </Link>
-              )}
-              <Link
-                to="/events"
-                className="block px-4 py-2.5 text-foreground/80 hover:bg-accent rounded-xl transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Forthcoming Events
+        {/* Desktop actions */}
+        <div className="ml-auto hidden md:flex items-center gap-3">
+          {user ? (
+            <>
+              <Link to="/publish" className={btn("primary", "sm")}>
+                <Plus className="h-4 w-4" strokeWidth={2.75} />
+                Offer a ride
               </Link>
-              <Link
-                to="/connect"
-                className="block px-4 py-2.5 text-foreground/80 hover:bg-accent rounded-xl transition-colors"
-                onClick={() => setMobileMenuOpen(false)}
+              <PointsPlate points={points} />
+              <NavLink
+                to="/account"
+                title="Your account"
+                className={({ isActive }) =>
+                  `flex items-center gap-2 rounded-md py-1 pl-1 pr-2.5 transition-colors ${
+                    isActive ? "bg-ink text-paper" : "hover:bg-accent"
+                  }`
+                }
               >
-                Peer Connect
-              </Link>
-              {profile?.is_admin && (
-                <Link
-                  to="/admin"
-                  className="block px-4 py-2.5 text-primary font-medium hover:bg-accent rounded-xl transition-colors"
-                  onClick={() => setMobileMenuOpen(false)}
-                >
-                  Admin
-                </Link>
-              )}
-              <div className="border-t border-border/70 my-2" />
-              {user ? (
-                <>
-                  <Link
-                    to="/account"
-                    className="flex items-center justify-between px-4 py-2.5 text-foreground/80 hover:bg-accent rounded-xl transition-colors"
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    <span>Account</span>
-                    <span className="flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-primary/10 text-primary font-semibold text-sm">
-                      <Award className="w-4 h-4" />
-                      {profile?.points ?? 0}
-                    </span>
-                  </Link>
-                </>
-              ) : (
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    openLogin();
-                  }}
-                  className={`${btn("primary")} mt-1 w-full`}
-                >
-                  <User className="w-4 h-4" />
-                  Log in
-                </button>
-              )}
-            </div>
+                <Avatar src={profile?.avatar_url} name={displayName} className="h-7 w-7" />
+                <span className="max-w-[7rem] truncate text-sm font-bold">{firstName}</span>
+              </NavLink>
+            </>
+          ) : (
+            <>
+              <button onClick={openLogin} className={btn("ghost", "sm")}>
+                Log in
+              </button>
+              <button onClick={openSignup} className={btn("primary", "sm")}>
+                Join with ICAI ID
+              </button>
+            </>
           )}
         </div>
+
+        {/* Mobile */}
+        <div className="ml-auto flex items-center gap-2 md:hidden">
+          {user ? (
+            <PointsPlate points={points} />
+          ) : (
+            <button onClick={openLogin} className={btn("secondary", "sm")}>
+              Log in
+            </button>
+          )}
+          <button
+            className="-mr-2 flex h-10 w-10 items-center justify-center rounded-md hover:bg-accent"
+            onClick={() => setOpen((o) => !o)}
+            aria-label={open ? "Close menu" : "Open menu"}
+            aria-expanded={open}
+          >
+            {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+          </button>
+        </div>
       </div>
+
+      {/* Mobile sheet */}
+      {open && (
+        <div className="md:hidden fixed inset-x-0 top-16 bottom-0 z-50 overflow-y-auto bg-paper">
+          {user && (
+            <NavLink
+              to="/account"
+              className="flex items-center gap-3 px-5 py-5 border-b-2 border-ink"
+            >
+              <Avatar src={profile?.avatar_url} name={displayName} className="h-11 w-11" />
+              <span className="min-w-0">
+                <span className="block truncate text-lg font-extrabold">{displayName}</span>
+                <span className="block text-sm text-muted-foreground">View account</span>
+              </span>
+            </NavLink>
+          )}
+          <nav aria-label="Main">
+            {links.map((l) => (
+              <NavLink key={l.to} to={l.to} className={mobileLinkClass}>
+                {l.label}
+                <span aria-hidden="true" className="text-muted-foreground">
+                  →
+                </span>
+              </NavLink>
+            ))}
+          </nav>
+          <div className="p-5 space-y-3">
+            {user ? (
+              <Link to="/publish" className={`${btn("primary", "lg")} w-full`}>
+                <Plus className="h-5 w-5" strokeWidth={2.75} />
+                Offer a ride
+              </Link>
+            ) : (
+              <>
+                <button
+                  onClick={() => {
+                    setOpen(false);
+                    openSignup();
+                  }}
+                  className={`${btn("primary", "lg")} w-full`}
+                >
+                  Join with ICAI ID
+                </button>
+                <button
+                  onClick={() => {
+                    setOpen(false);
+                    openLogin();
+                  }}
+                  className={`${btn("secondary", "lg")} w-full`}
+                >
+                  Log in
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+      )}
     </header>
   );
 }

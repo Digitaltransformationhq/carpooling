@@ -1,107 +1,95 @@
 import { Link } from "react-router";
-import { Clock, Users, Bike, Car, Route } from "lucide-react";
+import { Bike, Car } from "lucide-react";
 import { Ride } from "../data/mockData";
-import { formatDate, formatTime } from "../lib/format";
+import { formatTime } from "../lib/format";
+import { tagCls } from "../lib/ui";
 import { Avatar } from "./Avatar";
+import { RouteStops, SeatDots, relativeDay, splitTime } from "./Road";
 
 interface RideCardProps {
   ride: Ride;
+  /** Render as a non-link (e.g. the live preview on the publish form). */
+  preview?: boolean;
 }
 
-export function RideCard({ ride }: RideCardProps) {
+/**
+ * A ride as a timetable entry: departure time first (that's what people scan
+ * for), then the two stops, then who's driving and how many seats are free.
+ */
+export function RideCard({ ride, preview = false }: RideCardProps) {
   const available = Math.max(0, ride.seats - (ride.bookedSeats ?? 0));
+  const full = available === 0;
+  const [clock, meridiem] = splitTime(formatTime(ride.time));
+  const two = ride.vehicleType === "2-wheeler";
+
+  const body = (
+    <div className="@container">
+      <div className="grid grid-cols-[auto_1fr] gap-x-5 gap-y-4 p-4 @md:p-5 @2xl:grid-cols-[7.5rem_1fr_13rem_8.5rem] @2xl:items-center @2xl:gap-x-6">
+        {/* Departure */}
+        <div className="@2xl:border-r @2xl:border-border @2xl:pr-5">
+          <p className="tnum text-[28px] font-black leading-none tracking-[-0.035em]">
+            {clock || "—"}
+            <span className="ml-0.5 text-sm font-bold tracking-normal text-ink-2/70">
+              {meridiem}
+            </span>
+          </p>
+          <p className="mt-1.5 text-sm font-bold text-ink-2">{relativeDay(ride.date)}</p>
+        </div>
+
+        {/* Seats (mobile: top-right) */}
+        <div className="flex flex-col items-end justify-start gap-1.5 @2xl:order-4 @2xl:items-end">
+          {full ? (
+            <span className={tagCls("muted")}>Full</span>
+          ) : (
+            <>
+              <SeatDots total={ride.seats} taken={ride.seats - available} />
+              <span className="text-sm font-bold tnum">
+                {available} {available === 1 ? "seat" : "seats"} left
+              </span>
+            </>
+          )}
+        </div>
+
+        {/* Route */}
+        <div className="col-span-2 min-w-0 @2xl:order-2 @2xl:col-span-1">
+          <RouteStops from={ride.from} to={ride.to} />
+        </div>
+
+        {/* Driver */}
+        <div className="col-span-2 flex items-center justify-between gap-3 border-t border-border pt-3 @2xl:order-3 @2xl:col-span-1 @2xl:border-t-0 @2xl:border-l @2xl:pl-5 @2xl:pt-0">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Avatar src={ride.driver.avatar} name={ride.driver.name} className="h-9 w-9" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-bold">{ride.driver.name}</p>
+              <p className="flex items-center gap-1 text-xs text-muted-foreground">
+                {two ? <Bike className="h-3.5 w-3.5" /> : <Car className="h-3.5 w-3.5" />}
+                {two ? "Two-wheeler" : "Car"}
+              </p>
+            </div>
+          </div>
+          {ride.onRoute && <span className={`${tagCls("sign")} @2xl:hidden`}>On your way</span>}
+        </div>
+      </div>
+
+      {ride.onRoute && (
+        <div className="hidden @2xl:flex items-center gap-2 border-t border-border bg-sign/15 px-5 py-2 text-xs font-bold text-ink-2">
+          <span className="diamond !h-1.5 !w-1.5" aria-hidden="true" />
+          On your way — passes within 500 m of your pickup
+        </div>
+      )}
+    </div>
+  );
+
+  if (preview) {
+    return <div className="rounded-lg border border-border bg-card">{body}</div>;
+  }
+
   return (
     <Link
       to={`/ride/${ride.id}`}
-      className="block bg-card border border-primary rounded-xl p-4 md:p-6 transition-all hover:shadow-lg hover:shadow-primary/10"
+      className="block rounded-lg border border-border bg-card transition-colors hover:border-ink"
     >
-      {/* Driver + vehicle */}
-      <div className="flex items-center justify-between gap-4 mb-4">
-        <div className="flex items-center gap-3 min-w-0">
-          <Avatar src={ride.driver.avatar} name={ride.driver.name} className="w-12 h-12" />
-          <div className="min-w-0">
-            <p className="font-semibold truncate">{ride.driver.name}</p>
-            <p className="text-sm text-muted-foreground">Driver</p>
-          </div>
-        </div>
-        <div className="flex items-center gap-1.5 shrink-0 text-sm font-medium text-muted-foreground">
-          {ride.vehicleType === "2-wheeler" ? (
-            <Bike className="w-4 h-4" />
-          ) : (
-            <Car className="w-4 h-4" />
-          )}
-          <span>{ride.vehicleType === "2-wheeler" ? "2-Wheeler" : "4-Wheeler"}</span>
-        </div>
-      </div>
-
-      {/* Route */}
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-2">
-        {/* Names: own row on mobile; on desktop they join the parent flex via
-            `contents` so markers + connector sit between them */}
-        <div className="flex items-center justify-between gap-3 sm:contents">
-          <p
-            title={ride.from}
-            className="font-semibold truncate min-w-0 flex-1 sm:flex-none sm:max-w-[40%] sm:order-1"
-          >
-            {ride.from}
-          </p>
-          <p
-            title={ride.to}
-            className="font-semibold truncate min-w-0 flex-1 text-right sm:text-left sm:flex-none sm:max-w-[40%] sm:order-5"
-          >
-            {ride.to}
-          </p>
-        </div>
-
-        {/* Markers + animated connector: drop below the names on mobile,
-            inline between them on desktop */}
-        <div className="flex items-center gap-2 sm:contents">
-          {/* Origin square marker */}
-          <span className="w-5 h-5 rounded-[4px] bg-primary flex items-center justify-center shrink-0 sm:order-2">
-            <span className="w-2 h-2 rounded-[1px] bg-white"></span>
-          </span>
-
-          {/* Animated dashed connector */}
-          <div className="h-[3px] route-flow flex-1 sm:order-3" aria-hidden="true"></div>
-
-          {/* Destination triangle marker */}
-          <svg
-            viewBox="-2 -2 18 20"
-            className="w-4 h-4 text-primary shrink-0 sm:order-4"
-            fill="currentColor"
-            stroke="currentColor"
-            strokeWidth="3"
-            strokeLinejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M0 0L14 8L0 16Z" />
-          </svg>
-        </div>
-      </div>
-
-      {/* On-the-way match badge (shown for route-corridor search results) */}
-      {ride.onRoute && (
-        <div className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-primary bg-primary/10 rounded-full px-3 py-1">
-          <Route className="w-3.5 h-3.5" />
-          <span>On your way</span>
-        </div>
-      )}
-
-      {/* Departure + seats */}
-      <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-semibold text-foreground mt-4">
-        <div className="flex items-center gap-2">
-          <Clock className="w-4 h-4" />
-          <span>{formatDate(ride.date)} at {formatTime(ride.time)}</span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          <Users className="w-4 h-4" />
-          {available > 0 ? (
-            <span>{available} {available === 1 ? "seat" : "seats"} left</span>
-          ) : (
-            <span className="text-destructive font-semibold">Seats full</span>
-          )}
-        </div>
-      </div>
+      {body}
     </Link>
   );
 }

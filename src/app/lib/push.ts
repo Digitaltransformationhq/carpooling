@@ -54,14 +54,6 @@ function isStandalone(): boolean {
   );
 }
 
-/** Safari (incl. iOS) and Firefox only show the permission prompt from a
- *  tap/click; Chrome/Edge also allow it on page load. */
-function promptNeedsGesture(): boolean {
-  const ua = navigator.userAgent;
-  if (isIOS() || /firefox|fxios/i.test(ua)) return true;
-  return /safari/i.test(ua) && !/chrome|chromium|crios|edg|android/i.test(ua);
-}
-
 function optedOut(): boolean {
   try {
     return localStorage.getItem(OPT_OUT_KEY) === "1";
@@ -178,19 +170,16 @@ export async function disablePush(optOut = false): Promise<void> {
 }
 
 /**
- * Runs on every app load for a signed-in user:
+ * Runs on every app load for a signed-in user. It never shows the browser's
+ * "Allow notifications?" prompt — that only comes from tapping "Turn on ride
+ * alerts" (enablePush), so nobody is asked out of the blue.
  *  - alerts already on → re-save the subscription (endpoints can rotate)
- *  - permission already granted → subscribe silently
- *  - not decided yet → ask. Chrome/Edge show the prompt straight away;
- *    Safari/iOS and Firefox only allow it from a tap, so there it's asked on
- *    the first click/tap anywhere in the app.
- * Skipped if the user turned alerts off themselves, or blocked the site
- * (a browser never lets a site ask again after "Block").
- * Returns a cleanup that drops the pending tap listener.
+ *  - permission already granted (e.g. on another visit) → subscribe silently
+ * Skipped if the user turned alerts off themselves.
+ * Returns a cleanup (kept so callers don't change).
  */
 export function autoEnablePush(): () => void {
   let cancelled = false;
-  let removeListener = () => {};
 
   (async () => {
     const current = await refreshPushState();
@@ -202,23 +191,11 @@ export function autoEnablePush(): () => void {
       return;
     }
     if (current !== "off" || optedOut()) return;
-
-    if (Notification.permission === "granted" || !promptNeedsGesture()) {
-      await enablePush().catch(() => {});
-      return;
-    }
-
-    const onGesture = () => {
-      removeListener();
-      enablePush().catch(() => {});
-    };
-    document.addEventListener("click", onGesture, true);
-    removeListener = () => document.removeEventListener("click", onGesture, true);
+    if (Notification.permission === "granted") await enablePush().catch(() => {});
   })().catch(() => {});
 
   return () => {
     cancelled = true;
-    removeListener();
   };
 }
 

@@ -1,4 +1,5 @@
 import { supabase } from "../lib/supabase";
+import { todayIndia } from "../lib/format";
 
 export interface EventItem {
   id: string;
@@ -10,13 +11,7 @@ export interface EventItem {
   description: string | null;
 }
 
-/** Local YYYY-MM-DD for today. */
-function todayLocal(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
-    d.getDate()
-  ).padStart(2, "0")}`;
-}
+const todayLocal = todayIndia;
 
 function mapRow(e: any): EventItem {
   return {

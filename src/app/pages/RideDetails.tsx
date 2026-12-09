@@ -3,12 +3,12 @@ import { useParams, useNavigate } from "react-router";
 import { Ride } from "../data/mockData";
 import {
   fetchRideById,
+  markRideStarted,
   requestBooking,
   acceptBooking,
   deleteRide,
   markRideComplete,
-  markRideStarted,
-  markRideNotStarted,
+  saveRideProgress,
   fetchRideBookings,
   removeBooking,
   fetchMyBookings,
@@ -19,22 +19,33 @@ import {
 import { fetchProfile } from "../data/profiles";
 import { supabase } from "../lib/supabase";
 import { useAuth } from "../context/AuthContext";
-import { formatDate, formatTime } from "../lib/format";
-import { btn } from "../lib/ui";
+import { departsAt, EARLY_START_MIN, formatDate, formatTime, todayIndia } from "../lib/format";
+import { btn, caption, field, label, tagCls, link } from "../lib/ui";
+import { RouteStops, SeatDots, relativeDay, splitTime } from "../components/Road";
 import { PlaceAutocomplete } from "../components/PlaceAutocomplete";
 import { RideAlertsNudge } from "../components/RideAlerts";
+import { useAutoCheckpoints } from "../lib/useAutoCheckpoints";
 import { Avatar } from "../components/Avatar";
-import { Clock, Shield, Phone, Users, ChevronLeft, Plus, Minus, Check, X, Bike, Car, MapPin } from "lucide-react";
+import { Clock, Shield, Phone, ChevronLeft, Plus, Minus, Check, X, Bike, Car } from "lucide-react";
+import { LogoLoader, PageLoader } from "../components/LogoLoader";
+import { useAuthModal } from "../context/AuthModalContext";
+import { confirmAction, notify, notifyError } from "../components/Feedback";
 
 const RideRouteMap = lazy(() => import("../components/RideRouteMap"));
 
-const FALLBACK_PHONE = "+91 98765 43210";
 
 export function RideDetails() {
   const { id } = useParams();
   const navigate = useNavigate();
   const { user: authUser, refreshProfile } = useAuth();
+  const { openLogin } = useAuthModal();
   const [ride, setRide] = useState<Ride | null>(null);
+  // Ticks so "Leaving now" appears on its own once the early-start window opens.
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(Date.now()), 30_000);
+    return () => window.clearInterval(id);
+  }, []);
   const [loading, setLoading] = useState(true);
   const [booking, setBooking] = useState(false);
   const [driverPhone, setDriverPhone] = useState("");
@@ -47,6 +58,7 @@ export function RideDetails() {
   const [cancelCount, setCancelCount] = useState(1);
   const [riders, setRiders] = useState<RideBooking[]>([]);
   const [myBookings, setMyBookings] = useState<RideBooking[]>([]);
+  const [wantMore, setWantMore] = useState(false);
 
   useEffect(() => {
     if (!id) return;
@@ -137,7 +149,13 @@ export function RideDetails() {
       seatsToCancel >= mySeats
         ? `Cancel your entire ${noun}?`
         : `Cancel ${seatsToCancel} of your ${mySeats} seats?`;
-    if (!window.confirm(message)) return;
+    const ok = await confirmAction({
+      title: message,
+      confirmLabel: seatsToCancel >= mySeats ? `Cancel ${noun}` : "Cancel seats",
+      cancelLabel: "Keep it",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await cancelMyBooking(ride.id, seatsToCancel, status);
       await refreshRide(ride.id);
@@ -145,14 +163,14 @@ export function RideDetails() {
       setMyBookings(mine);
       setCancelCount(1);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not cancel booking");
+      notifyError(err, "Could not cancel booking");
     }
   };
 
   const handleRequest = async () => {
     if (!ride) return;
     if (!authUser) {
-      navigate("/login");
+      openLogin(); // signs in right here, then comes back to this ride
       return;
     }
     // Don't let a rider request more seats than the ride actually has left,
@@ -163,15 +181,15 @@ export function RideDetails() {
       .reduce((sum, b) => sum + b.seats, 0);
     const seats = Math.min(passengers, Math.max(0, avail - myPend));
     if (seats < 1) {
-      alert("You can't request more seats than are available on this ride.");
+      notify("You can't request more seats than this ride has free.", "error");
       return;
     }
     setBooking(true);
     try {
       await requestBooking(ride.id, seats, pickup, drop);
-      alert(
-        `Request sent for ${seats} ${seats === 1 ? "seat" : "seats"}! ` +
-          "The driver will confirm it shortly."
+      notify(
+        `Request sent for ${seats} ${seats === 1 ? "seat" : "seats"}. The driver will confirm it shortly.`,
+        "success"
       );
       await refreshRide(ride.id);
       fetchMyBookings(ride.id).then(setMyBookings).catch(() => {});
@@ -181,7 +199,7 @@ export function RideDetails() {
       setDropText("");
       setDrop(null);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Request failed");
+      notifyError(err, "Request failed");
     } finally {
       setBooking(false);
     }
@@ -194,7 +212,7 @@ export function RideDetails() {
       const [rb] = await Promise.all([fetchRideBookings(ride.id), refreshRide(ride.id)]);
       setRiders(rb);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not accept request");
+      notifyError(err, "Could not accept request");
     }
   };
 
@@ -205,17 +223,18 @@ export function RideDetails() {
       const [rb] = await Promise.all([fetchRideBookings(ride.id), refreshRide(ride.id)]);
       setRiders(rb);
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not remove rider");
+      notifyError(err, "Could not remove rider");
     }
   };
 
-  const handleStart = async () => {
+  // Optional: the ride starts on its own at departure; this starts it early.
+  const handleLeaveNow = async () => {
     if (!ride) return;
     try {
       await markRideStarted(ride.id);
       setRide({ ...ride, started: true });
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not update ride");
+      notifyError(err, "Could not update ride");
     }
   };
 
@@ -226,56 +245,74 @@ export function RideDetails() {
       setRide({ ...ride, completed: true });
       refreshProfile(); // completing a ride (with riders) awards points
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not update ride");
-    }
-  };
-
-  const handleUnstart = async () => {
-    if (!ride) return;
-    try {
-      await markRideNotStarted(ride.id);
-      setRide({ ...ride, started: false });
-    } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not update ride");
+      notifyError(err, "Could not update ride");
     }
   };
 
   const handleRemove = async () => {
     if (!ride) return;
-    if (!window.confirm("Remove this published ride?")) return;
+    const ok = await confirmAction({
+      title: "Remove this ride?",
+      body: "It comes off the app, and anyone booked on it is told.",
+      confirmLabel: "Remove ride",
+      danger: true,
+    });
+    if (!ok) return;
     try {
       await deleteRide(ride.id);
       navigate("/profile");
     } catch (err) {
-      alert(err instanceof Error ? err.message : "Could not remove ride");
+      notifyError(err, "Could not remove ride");
     }
   };
 
+  // Driver's own started ride: the phone's GPS marks each pickup reached on
+  // its own — no buttons. Only the distance along the route is saved.
+  const drivingNow =
+    !!ride && !!authUser && ride.driverId === authUser.id && !!ride.started && !ride.completed;
+  const { gps, arrived } = useAutoCheckpoints({
+    enabled: drivingNow,
+    route: ride?.route,
+    checkpoints: riders
+      .filter((r) => r.status === "accepted" && r.pickup_lat != null && r.pickup_lng != null)
+      .map((r) => ({ bookingId: r.id, lat: r.pickup_lat as number, lng: r.pickup_lng as number })),
+    reachedAlong: ride?.reachedAlong,
+    onReached: (along, nextBookingId) => {
+      setRide((r) => (r ? { ...r, reachedAlong: along } : r));
+      if (ride) saveRideProgress(ride.id, along, nextBookingId);
+    },
+  });
+
   if (loading) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-center text-muted-foreground">
-        Loading ride…
-      </div>
+      <PageLoader className="min-h-[60vh]" />
     );
   }
 
   if (!ride) {
     return (
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12 text-center">
-        <h1 className="text-2xl font-bold mb-4">Ride not found</h1>
-        <button
-          onClick={() => navigate("/search")}
-          className="text-foreground underline hover:opacity-80"
-        >
-          Back to search
+      <div className="mx-auto max-w-3xl px-4 py-20 sm:px-6 lg:px-8">
+        <p className={caption}>Ride not found</p>
+        <h1 className="mt-3 text-4xl font-black tracking-[-0.03em]">This ride is off the road.</h1>
+        <p className="mt-3 text-ink-2/75">
+          It may have been removed by the driver, or the link is incomplete.
+        </p>
+        <button onClick={() => navigate("/search")} className={`${btn("primary")} mt-8`}>
+          Find another ride
         </button>
       </div>
     );
   }
 
-  const todayStr = new Date().toISOString().slice(0, 10);
+  const todayStr = todayIndia();
   const isOwner = !!authUser && !!ride.driverId && ride.driverId === authUser.id;
   const isCompleted = !!ride.completed || ride.date < todayStr;
+  // Rides start on their own at departure once a rider is confirmed (supabase/auto_start.sql).
+  const hasConfirmed = riders.some((r) => r.status === "accepted");
+  const leavesAt = formatTime(ride.time);
+  const departs = departsAt(ride.date, ride.time);
+  const canLeaveNow =
+    hasConfirmed && !!departs && now >= departs.getTime() - EARLY_START_MIN * 60_000;
   const available = Math.max(0, ride.seats - (ride.bookedSeats ?? 0));
   const isFull = available <= 0;
   const myAccepted = myBookings
@@ -300,530 +337,555 @@ export function RideDetails() {
     }));
   const isStarted = !!ride.started && !isCompleted;
   const statusLabel = isCompleted ? "Completed" : isStarted ? "On the way" : "Upcoming";
-  const statusClass = isCompleted
-    ? "bg-muted text-muted-foreground"
-    : isStarted
-    ? "bg-green-100 text-green-700"
-    : "bg-primary/20 text-foreground";
+  const statusKind = isCompleted ? "muted" : isStarted ? "go" : "sign";
+
+  const [clock, meridiem] = splitTime(formatTime(ride.time));
+  const two = ride.vehicleType === "2-wheeler";
+  const stepBtn =
+    "flex h-10 w-10 items-center justify-center rounded-md border border-border-strong text-ink " +
+    "transition-colors hover:border-ink hover:bg-sign disabled:opacity-35 disabled:hover:bg-transparent disabled:hover:border-border-strong";
+  const riderRow = (r: RideBooking, pending: boolean) => {
+    const seatWord = `${r.seats} ${r.seats === 1 ? "seat" : "seats"}`;
+    const initial = (r.passenger_name.trim()[0] ?? "?").toUpperCase();
+    const stop = (kind: "Pickup" | "Drop", value: string | null, fallback: string) => (
+      <div className="grid grid-cols-[3.25rem_1fr] items-baseline gap-2 text-sm">
+        <dt className="text-[13px] font-bold text-muted-foreground">{kind}</dt>
+        <dd className={`min-w-0 truncate ${value ? "text-ink-2" : "text-muted-foreground"}`}>
+          {value ?? fallback}
+        </dd>
+      </div>
+    );
+    return (
+      <li
+        key={r.id}
+        className="grid gap-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center sm:gap-6 sm:p-5"
+      >
+        <div className="flex min-w-0 gap-3">
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-ink text-base font-extrabold text-sign">
+            {initial}
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <p className="truncate font-extrabold">{r.passenger_name}</p>
+              <span className={tagCls(pending ? "sign" : "muted")}>{seatWord}</span>
+            </div>
+            <dl className="mt-2 space-y-1">
+              {stop("Pickup", r.pickup_label, "From the ride start")}
+              {stop("Drop", r.drop_label, "At the ride end")}
+            </dl>
+          </div>
+        </div>
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto">
+          {pending ? (
+            <>
+              <button
+                onClick={() => handleAcceptRequest(r.id)}
+                disabled={r.seats > available}
+                title={r.seats > available ? "Not enough seats left" : undefined}
+                aria-label={`Accept ${r.passenger_name}`}
+                className={`${btn("primary", "sm")} sm:w-24`}
+              >
+                Accept
+              </button>
+              <button
+                onClick={() => handleRemoveRider(r.id)}
+                aria-label={`Decline ${r.passenger_name}`}
+                className={`${btn("secondary", "sm")} sm:w-24`}
+              >
+                Decline
+              </button>
+            </>
+          ) : (
+            <>
+              {r.passenger_phone ? (
+                <a
+                  href={`tel:${r.passenger_phone.replace(/[^+\d]/g, "")}`}
+                  aria-label={`Call ${r.passenger_name}`}
+                  className={`${btn("secondary", "sm")} sm:w-24`}
+                >
+                  Call
+                </a>
+              ) : (
+                <span className="flex h-9 items-center justify-center text-xs text-muted-foreground sm:w-24">
+                  No phone
+                </span>
+              )}
+              <button
+                onClick={() => handleRemoveRider(r.id)}
+                aria-label={`Remove ${r.passenger_name}`}
+                className={`${btn("dangerGhost", "sm")} sm:w-24`}
+              >
+                Remove
+              </button>
+            </>
+          )}
+        </div>
+      </li>
+    );
+  };
 
   return (
-    <div className="min-h-screen bg-muted/30">
-      <div className="max-w-5xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-        {/* Header */}
+    <div className="pb-20">
+      <div className="mx-auto max-w-6xl px-4 pt-6 sm:px-6 lg:px-8">
         <button
-          onClick={() => navigate(-1)}
-          className="inline-flex items-center gap-1 text-foreground hover:underline mb-6"
+          onClick={() => {
+            // React Router numbers its history entries: idx 0 means this ride was
+            // the first page opened (a notification or shared link), so going
+            // "back" would leave CACommute — go to the rides list instead.
+            const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
+            if (idx > 0) navigate(-1);
+            else navigate("/#rides-leaving-soon", { replace: true });
+          }}
+          className="inline-flex h-9 items-center gap-1 rounded-md pr-3 text-sm font-bold text-ink-2 hover:text-ink"
         >
-          <ChevronLeft className="w-4 h-4" />
-          Back to results
+          <ChevronLeft className="h-4 w-4" />
+          Back
         </button>
+      </div>
 
-        <div className="max-w-3xl mx-auto space-y-6">
-          {/* Trip + booking — one card, split by a light divider */}
-          <div className="bg-card border border-primary rounded-xl">
-            {/* Trip section */}
-            <div className="p-6">
-              {/* Names on top, animated connector full-width below — gives the
-                  route-flow animation room at every screen size (same on the
-                  driver + rider views, which share this header). */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-3">
-                  <p className="font-semibold text-lg truncate min-w-0" title={ride.from}>
-                    {ride.from}
-                  </p>
-                  <p className="font-semibold text-lg truncate min-w-0 text-right" title={ride.to}>
-                    {ride.to}
-                  </p>
-                </div>
+      <div className="mx-auto mt-4 grid max-w-6xl grid-cols-1 gap-6 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_380px] lg:items-start lg:px-8">
+        {/* ───────── Left: the trip ───────── */}
+        {/* On phones this column dissolves into the grid so the action panel
+            can sit right under the ticket instead of below the map. */}
+        <div className="min-w-0 max-lg:contents lg:space-y-6">
+          {/* Ticket */}
+          <section className="overflow-hidden rounded-lg border-2 border-ink bg-card max-lg:-order-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 bg-ink px-5 py-3 text-paper sm:px-6">
+              <span className="tnum text-[13px] font-bold text-white/60">
+                {isOwner ? "Your ride" : "Ride"} · {formatDate(ride.date)}
+              </span>
+              <span className={tagCls(statusKind)}>{statusLabel}</span>
+            </div>
 
-                <div className="flex items-center gap-2">
-                  {/* Origin square marker */}
-                  <span className="w-5 h-5 rounded-[4px] bg-primary flex items-center justify-center shrink-0">
-                    <span className="w-2 h-2 rounded-[1px] bg-white"></span>
+            <div className="grid grid-cols-1 gap-6 p-5 sm:grid-cols-[auto_1fr] sm:gap-8 sm:p-7">
+              <div className="sm:border-r sm:border-border sm:pr-8">
+                <p className={caption}>Departs</p>
+                <p className="mt-2 tnum text-[56px] font-black leading-none tracking-[-0.045em]">
+                  {clock}
+                  <span className="ml-1 text-lg font-bold tracking-normal text-ink-2/70">
+                    {meridiem}
                   </span>
+                </p>
+                <p className="mt-2 text-lg font-extrabold">{relativeDay(ride.date)}</p>
+              </div>
+              <div className="min-w-0 self-center">
+                <RouteStops from={ride.from} to={ride.to} size="lg" muted={isCompleted} />
+              </div>
+            </div>
 
-                  {/* Connector — animated when live, static when completed */}
-                  <div
-                    className={`h-[3px] flex-1 ${isCompleted ? "route-still" : "route-flow"}`}
-                    aria-hidden="true"
-                  ></div>
-
-                  {/* Destination triangle marker */}
-                  <svg
-                    viewBox="-2 -2 18 20"
-                    className="w-4 h-4 text-primary shrink-0"
-                    fill="currentColor"
-                    stroke="currentColor"
-                    strokeWidth="3"
-                    strokeLinejoin="round"
-                    aria-hidden="true"
-                  >
-                    <path d="M0 0L14 8L0 16Z" />
-                  </svg>
+            <div className="grid grid-cols-2 divide-x divide-border border-t border-border">
+              <div className="flex items-center gap-3 px-5 py-4 sm:px-7">
+                {two ? <Bike className="h-5 w-5" /> : <Car className="h-5 w-5" />}
+                <div>
+                  <p className={caption}>Vehicle</p>
+                  <p className="font-bold">{two ? "Two-wheeler" : "Car"}</p>
                 </div>
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold text-foreground mt-4">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4" />
-                  <span>{formatDate(ride.date)} at {formatTime(ride.time)}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Users className="w-4 h-4" />
+              <div className="flex items-center gap-3 px-5 py-4 sm:px-7">
+                <div className="min-w-0">
+                  <p className={caption}>Seats</p>
                   {isFull ? (
-                    <span className="text-destructive">Seats full</span>
+                    <p className="font-bold">Fully booked</p>
                   ) : (
-                    <span>{available} {available === 1 ? "seat" : "seats"} available</span>
+                    <p className="flex flex-wrap items-center gap-2 font-bold tnum">
+                      {available} of {ride.seats} free
+                      <SeatDots total={ride.seats} taken={ride.seats - available} />
+                    </p>
                   )}
                 </div>
               </div>
             </div>
+          </section>
 
-            {/* light separation line (inset from both sides) */}
-            <div className="mx-6 border-t border-border"></div>
-
-            {/* Booking section (or owner controls when it's your ride) */}
-            <div className="p-6">
-              <div className="flex items-center justify-center gap-2 mb-6">
-                {ride.vehicleType === "2-wheeler" ? (
-                  <Bike className="w-5 h-5 text-primary" />
-                ) : (
-                  <Car className="w-5 h-5 text-primary" />
-                )}
-                <span className="font-semibold">
-                  {ride.vehicleType === "2-wheeler" ? "Two-wheeler" : "Four-wheeler"}
-                </span>
-              </div>
-
-              {isOwner ? (
-                <>
-                  <div className="flex items-center justify-center mb-4">
-                    <span className={`text-xs px-3 py-1 rounded-full ${statusClass}`}>
-                      {statusLabel}
-                    </span>
-                  </div>
-                  <p className="text-sm text-muted-foreground text-center mb-5">
-                    This is your published ride.
+          {/* Driver: who's on the requests and who's confirmed */}
+          {isOwner && (
+            <>
+              <section className="overflow-hidden rounded-lg border border-border bg-card">
+                <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+                  <h2 className="flex items-center gap-2.5 text-xl">
+                    <span className="diamond" aria-hidden="true" />
+                    Requests
+                    {pendingRiders.length > 0 && (
+                      <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-[4px] bg-sign px-1.5 tnum text-sm ">
+                        {pendingRiders.length}
+                      </span>
+                    )}
+                  </h2>
+                </header>
+                {pendingRiders.length === 0 ? (
+                  <p className="px-5 py-6 text-sm text-muted-foreground sm:px-6">
+                    No requests waiting. You'll see members here as soon as they ask for a seat.
                   </p>
-                  {!isCompleted && (
-                    <RideAlertsNudge
-                      className="mb-5 text-left"
-                      message="Get notified the moment someone requests a seat, and 30 minutes before you leave."
-                    />
-                  )}
-                  {!isCompleted && !isStarted && (
-                    <button
-                      onClick={handleStart}
-                      className={`${btn("secondary", "lg")} w-full mb-3`}
-                    >
-                      Start ride
+                ) : (
+                  <ul className="divide-y divide-border bg-sign/[0.07]">
+                    {pendingRiders.map((r) => riderRow(r, true))}
+                  </ul>
+                )}
+              </section>
+
+              <section className="overflow-hidden rounded-lg border border-border bg-card">
+                <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+                  <h2 className="flex items-center gap-2.5 text-xl">
+                    <span className="diamond" aria-hidden="true" />
+                    Confirmed riders
+                  </h2>
+                  <span className="tnum text-sm font-semibold text-muted-foreground ">
+                    {ride.bookedSeats ?? 0}/{ride.seats} seats
+                  </span>
+                </header>
+                {acceptedRiders.length === 0 ? (
+                  <p className="px-5 py-6 text-sm text-muted-foreground sm:px-6">
+                    No one confirmed yet.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border">
+                    {acceptedRiders.map((r) => riderRow(r, false))}
+                  </ul>
+                )}
+              </section>
+            </>
+          )}
+
+          {/* Route map (private: driver + riders on this trip) */}
+          {ride.route && ride.route.length > 1 && (
+            <section className="overflow-hidden rounded-lg border border-border bg-card">
+              <header className="flex items-center justify-between gap-3 border-b border-border px-5 py-4 sm:px-6">
+                <h2 className="flex items-center gap-2.5 text-xl">
+                  <span className="diamond" aria-hidden="true" />
+                  Route
+                </h2>
+                {pickupStops.length > 0 && (
+                  <span className="tnum text-sm font-semibold text-muted-foreground">
+                    {pickupStops.length} pickup {pickupStops.length === 1 ? "point" : "points"}
+                  </span>
+                )}
+              </header>
+              <div className="p-2">
+                <Suspense fallback={<div className="flex h-[320px] w-full items-center justify-center rounded-md bg-muted"><LogoLoader size={56} /></div>}>
+                  <RideRouteMap
+                    route={ride.route}
+                    pickups={pickupStops}
+                    completed={isCompleted}
+                    reachedAlong={isStarted ? ride.reachedAlong : null}
+                    // Dev only: preview progress with ?reached=N on a ride page.
+                    reached={
+                      import.meta.env.DEV
+                        ? Number(new URLSearchParams(window.location.search).get("reached")) || 0
+                        : 0
+                    }
+                  />
+                </Suspense>
+              </div>
+            </section>
+          )}
+
+          {/* Driver */}
+          {!isOwner && (
+            <section className="flex items-center justify-between gap-4 rounded-lg border border-border bg-card p-5 sm:p-6">
+              <div className="flex min-w-0 items-center gap-4">
+                <Avatar src={ride.driver.avatar} name={ride.driver.name} className="h-14 w-14" />
+                <div className="min-w-0">
+                  <p className={caption}>Driver</p>
+                  <p className="truncate text-xl font-extrabold">{ride.driver.name}</p>
+                  <p className="text-sm text-muted-foreground">Verified ICAI member</p>
+                </div>
+              </div>
+              {driverPhone ? (
+              <a
+                href={`tel:${driverPhone.replace(/[^+\d]/g, "")}`}
+                aria-label="Call driver"
+                className={`${btn("secondary")} shrink-0`}
+              >
+                <Phone className="h-4 w-4" />
+                <span className="hidden sm:inline">Call</span>
+              </a>
+              ) : (
+                <p className="shrink-0 text-right text-[13px] text-muted-foreground">No phone number shared</p>
+              )}
+            </section>
+          )}
+        </div>
+
+        {/* ───────── Right: what you can do ───────── */}
+        <aside className="max-lg:-order-1 lg:sticky lg:top-24">
+          <div className="overflow-hidden rounded-lg border-2 border-ink bg-card">
+            {isOwner ? (
+              <div className="p-5 sm:p-6">
+                <h2 className="text-xl">Manage your ride</h2>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {isCompleted
+                    ? "This trip is done. Points have been credited."
+                    : isStarted
+                      ? "You're on the road. Mark it complete when you arrive to credit points."
+                      : hasConfirmed
+                        ? canLeaveNow
+                          ? `Your ride starts on its own at ${leavesAt}. Setting off early? Let your riders know.`
+                          : `Your ride starts on its own at ${leavesAt}. You and your riders get a reminder an hour before.`
+                        : `Once you confirm a rider, the ride starts on its own at ${leavesAt}, with a reminder an hour before.`}
+                </p>
+
+                {!isCompleted && (
+                  <RideAlertsNudge
+                    className="mt-5"
+                    message="Get notified the moment someone requests a seat, and an hour before you leave."
+                  />
+                )}
+
+                <div className="mt-5 space-y-2.5">
+                  {!isCompleted && !isStarted && canLeaveNow && (
+                    <button onClick={handleLeaveNow} className={`${btn("primary", "lg")} w-full`}>
+                      Leaving now
                     </button>
                   )}
                   {isStarted && (
                     <>
-                      <button
-                        onClick={handleComplete}
-                        className={`${btn("secondary", "lg")} w-full mb-3`}
-                      >
+                      {arrived && (
+                        <p className="rounded-md border-2 border-ink bg-sign/25 px-3 py-2.5 text-sm font-bold">
+                          You've arrived. Mark the ride complete to credit everyone's points.
+                        </p>
+                      )}
+                      <p className="text-[13px] text-muted-foreground">
+                        {gps === "on"
+                          ? "Pickups are ticked off automatically as you pass them. Keep this page open while you drive."
+                          : gps === "denied"
+                            ? "Allow location for this site to tick off pickups automatically."
+                            : gps === "unavailable"
+                              ? "Location isn't available, so pickups won't update on their own."
+                              : "Finding your location…"}
+                      </p>
+                      <button onClick={handleComplete} className={`${btn("primary", "lg")} w-full`}>
                         Mark as complete
                       </button>
-                      <button
-                        onClick={handleUnstart}
-                        className="w-full text-sm text-muted-foreground hover:text-foreground underline mb-3"
-                      >
-                        Undo start — make this ride visible again
-                      </button>
                     </>
                   )}
-                  <button
-                    onClick={handleRemove}
-                    className={`${btn("danger", "lg")} w-full`}
-                  >
-                    Remove ride
-                  </button>
-
-                  {/* Join requests waiting for the driver to confirm */}
-                  <div className="mt-6 pt-6 border-t border-border text-left">
-                    <p className="font-medium mb-3">
-                      Requests{" "}
-                      <span className="text-muted-foreground font-normal">
-                        ({pendingRiders.length})
-                      </span>
-                    </p>
-                    {pendingRiders.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">No pending requests.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {pendingRiders.map((r) => (
-                          <div
-                            key={r.id}
-                            className="flex items-center justify-between gap-2 border border-primary/40 bg-primary/5 rounded-lg p-3"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-medium truncate">{r.passenger_name}</p>
-                              <p className="text-xs text-muted-foreground">
-                                wants {r.seats} {r.seats === 1 ? "seat" : "seats"}
-                              </p>
-                              {r.pickup_label && (
-                                <p className="text-xs text-foreground/80 flex items-center gap-1 truncate mt-0.5">
-                                  <MapPin className="w-3 h-3 shrink-0 text-primary" />
-                                  Pickup: {r.pickup_label}
-                                </p>
-                              )}
-                              {r.drop_label && (
-                                <p className="text-xs text-muted-foreground truncate">
-                                  Drop: {r.drop_label}
-                                </p>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              <button
-                                onClick={() => handleAcceptRequest(r.id)}
-                                disabled={r.seats > available}
-                                title={r.seats > available ? "Not enough seats left" : "Accept"}
-                                aria-label={`Accept ${r.passenger_name}`}
-                                className={btn("primary", "sm")}
-                              >
-                                <Check className="w-4 h-4" />
-                                Accept
-                              </button>
-                              <button
-                                onClick={() => handleRemoveRider(r.id)}
-                                aria-label={`Decline ${r.passenger_name}`}
-                                className={btn("danger", "sm")}
-                              >
-                                <X className="w-4 h-4" />
-                                Decline
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-
-                  {/* Confirmed riders on this ride */}
-                  <div className="mt-6 pt-6 border-t border-border text-left">
-                    <p className="font-medium mb-3">
-                      Confirmed riders{" "}
-                      <span className="text-muted-foreground font-normal">
-                        ({ride.bookedSeats ?? 0}/{ride.seats} seats booked)
-                      </span>
-                    </p>
-                    {acceptedRiders.length === 0 ? (
-                      <p className="text-sm text-muted-foreground">No confirmed riders yet.</p>
-                    ) : (
-                      <div className="space-y-2">
-                        {acceptedRiders.map((r) => (
-                          <div
-                            key={r.id}
-                            className="flex items-center justify-between gap-2 border border-border rounded-lg p-3"
-                          >
-                            <div className="min-w-0">
-                              <p className="font-medium truncate">{r.passenger_name}</p>
-                              <p className="text-xs text-muted-foreground">
-                                {r.seats} {r.seats === 1 ? "seat" : "seats"}
-                              </p>
-                              {r.pickup_label && (
-                                <p className="text-xs text-foreground/80 flex items-center gap-1 truncate mt-0.5">
-                                  <MapPin className="w-3 h-3 shrink-0 text-primary" />
-                                  Pickup: {r.pickup_label}
-                                </p>
-                              )}
-                              {r.drop_label && (
-                                <p className="text-xs text-muted-foreground truncate">
-                                  Drop: {r.drop_label}
-                                </p>
-                              )}
-                            </div>
-                            <div className="flex items-center gap-2 shrink-0">
-                              {r.passenger_phone ? (
-                                <a
-                                  href={`tel:${r.passenger_phone.replace(/[^+\d]/g, "")}`}
-                                  aria-label={`Call ${r.passenger_name}`}
-                                  className="w-9 h-9 rounded-full bg-primary flex items-center justify-center hover:bg-primary/90 transition-colors"
-                                >
-                                  <Phone className="w-4 h-4 text-primary-foreground" />
-                                </a>
-                              ) : (
-                                <span
-                                  className="w-9 h-9 rounded-full bg-muted flex items-center justify-center"
-                                  title="No phone on file"
-                                >
-                                  <Phone className="w-4 h-4 text-muted-foreground" />
-                                </span>
-                              )}
-                              <button
-                                onClick={() => handleRemoveRider(r.id)}
-                                className={btn("danger", "sm")}
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </>
-              ) : isCompleted ? (
-                <p className="text-sm text-muted-foreground text-center">
-                  This ride is completed.
-                </p>
-              ) : isStarted ? (
-                <div className="text-center">
-                  {myAccepted > 0 && (
-                    <p className="font-medium mb-2">
-                      You've booked {myAccepted} {myAccepted === 1 ? "seat" : "seats"}.
-                    </p>
-                  )}
-                  <p className="text-sm text-muted-foreground">
-                    This ride has started.
-                  </p>
                 </div>
-              ) : (
-                <>
-                  {/* Pending request — waiting for the driver to accept */}
-                  {myPending > 0 && (
-                    <div className="mb-5 border border-primary/40 bg-primary/5 rounded-lg p-4 text-center">
-                      <span className="inline-flex items-center gap-1.5 text-xs px-3 py-1 rounded-full bg-primary/20 text-foreground mb-2">
-                        <Clock className="w-3.5 h-3.5" />
-                        Awaiting confirmation
-                      </span>
-                      <p className="font-medium mb-2">
-                        Request sent for {myPending} {myPending === 1 ? "seat" : "seats"}.
-                      </p>
-                      <p className="text-sm text-muted-foreground mb-3">
-                        The driver hasn't accepted yet. Your seat isn't reserved until they confirm.
-                      </p>
-                      <button
-                        onClick={() => handleCancelMyBooking(myPending, "pending")}
-                        className={btn("danger", "sm")}
-                      >
-                        Withdraw request
-                      </button>
-                    </div>
-                  )}
-                  {myPending > 0 && (
-                    <RideAlertsNudge
-                      className="mb-5"
-                      message="Get notified as soon as the driver accepts, and 30 minutes before the ride leaves."
-                    />
-                  )}
 
-                  {/* Confirmed booking — accepted by the driver */}
-                  {myAccepted > 0 && (
-                    <div className="mb-5 border border-primary rounded-lg p-4">
-                      <p className="font-medium mb-1 text-center">
-                        Confirmed — you've booked {myAccepted}{" "}
-                        {myAccepted === 1 ? "seat" : "seats"}.
-                      </p>
-                      <p className="text-xs text-muted-foreground text-center mb-3">
-                        The driver accepted your request. 🎉
-                      </p>
-                      {myAccepted > 1 && (
-                        <div className="flex items-center justify-between mb-3">
-                          <span className="text-sm font-medium">Seats to cancel</span>
-                          <div className="flex items-center gap-4">
-                            <button
-                              type="button"
-                              onClick={() => setCancelCount((n) => Math.max(1, n - 1))}
-                              disabled={cancelCount <= 1}
-                              aria-label="Cancel fewer seats"
-                              className="w-9 h-9 rounded-full border border-primary flex items-center justify-center hover:bg-primary/10 transition-colors disabled:opacity-40"
-                            >
-                              <Minus className="w-4 h-4" />
-                            </button>
-                            <span className="w-6 text-center font-semibold text-lg">
-                              {Math.min(cancelCount, myAccepted)}
-                            </span>
-                            <button
-                              type="button"
-                              onClick={() => setCancelCount((n) => Math.min(myAccepted, n + 1))}
-                              disabled={cancelCount >= myAccepted}
-                              aria-label="Cancel more seats"
-                              className="w-9 h-9 rounded-full border border-primary flex items-center justify-center hover:bg-primary/10 transition-colors disabled:opacity-40"
-                            >
-                              <Plus className="w-4 h-4" />
-                            </button>
-                          </div>
-                        </div>
-                      )}
-                      <button
-                        onClick={() =>
-                          handleCancelMyBooking(
-                            myAccepted === 1 ? 1 : Math.min(cancelCount, myAccepted),
-                            "accepted"
-                          )
-                        }
-                        className={`${btn("danger", "lg")} w-full`}
-                      >
-                        {myAccepted === 1
-                          ? "Cancel booking"
-                          : cancelCount >= myAccepted
-                          ? "Cancel all seats"
-                          : `Cancel ${cancelCount} ${cancelCount === 1 ? "seat" : "seats"}`}
-                      </button>
-                    </div>
-                  )}
+                <div className="mt-6 border-t border-border pt-4">
+                  <button onClick={handleRemove} className={`${btn("dangerGhost", "sm")} -ml-3`}>
+                    <X className="h-4 w-4" />
+                    Remove this ride
+                  </button>
+                </div>
+              </div>
+            ) : isCompleted ? (
+              <div className="p-6">
+                <p className={caption}>Status</p>
+                <p className="mt-2 text-xl font-extrabold">This ride is completed.</p>
+              </div>
+            ) : isStarted ? (
+              <div className="p-6">
+                <p className={caption}>Status</p>
+                <p className="mt-2 text-xl font-extrabold">On the road now.</p>
+                {myAccepted > 0 && (
+                  <p className="mt-1 text-ink-2">
+                    You've booked {myAccepted} {myAccepted === 1 ? "seat" : "seats"}.
+                  </p>
+                )}
+              </div>
+            ) : (
+              <div>
+                {/* Pending */}
+                {myPending > 0 && (
+                  <div className="border-b border-border bg-sign/15 p-5 sm:p-6">
+                    <span className={tagCls("sign")}>
+                      <Clock className="h-3.5 w-3.5" />
+                      Awaiting driver
+                    </span>
+                    <p className="mt-3 text-lg font-extrabold">
+                      Request sent for {myPending} {myPending === 1 ? "seat" : "seats"}
+                    </p>
+                    <p className="mt-1 text-sm text-ink-2/80">
+                      Your seat isn't held until the driver accepts.
+                    </p>
+                    <button
+                      onClick={() => handleCancelMyBooking(myPending, "pending")}
+                      className={`${btn("secondary", "sm")} mt-4`}
+                    >
+                      Withdraw request
+                    </button>
+                  </div>
+                )}
+                {myPending > 0 && (
+                  <div className="border-b border-border p-5 sm:p-6">
+                    <RideAlertsNudge message="Get notified as soon as the driver accepts, an hour before the ride leaves, and when it sets off." />
+                  </div>
+                )}
 
-                  {maxRequestable <= 0 ? (
-                    <>
-                      <button
-                        disabled
-                        className="w-full bg-muted text-muted-foreground py-3 rounded-lg font-medium cursor-not-allowed"
-                      >
-                        {isFull ? "Seats full" : "Request limit reached"}
-                      </button>
-                      {isFull && mySeats === 0 && (
-                        <p className="text-sm text-muted-foreground text-center mt-3">
-                          This ride is fully booked.
-                        </p>
-                      )}
-                      {!isFull && (
-                        <p className="text-sm text-muted-foreground text-center mt-3">
-                          You've already requested all available seats. Cancel a request to change
-                          it.
-                        </p>
-                      )}
-                    </>
-                  ) : (
-                    <>
-                      {/* Where the rider hops on / off along the driver's route */}
-                      <div className="space-y-3 mb-5">
-                        <div className="space-y-1.5">
-                          <label className="text-sm font-medium flex items-center gap-1.5">
-                            <MapPin className="w-4 h-4 text-primary" /> Pickup point
-                          </label>
-                          <PlaceAutocomplete
-                            placeholder="Where should the driver pick you up?"
-                            value={pickupText}
-                            onChange={(t) => {
-                              setPickupText(t);
-                              setPickup(null);
-                            }}
-                            onSelect={({ label, coords }) => {
-                              setPickupText(label);
-                              setPickup({ label, lat: coords.lat, lng: coords.lng });
-                            }}
-                            className="w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                          />
-                        </div>
-                        <div className="space-y-1.5">
-                          <label className="text-sm font-medium flex items-center gap-1.5">
-                            <MapPin className="w-4 h-4 text-primary" /> Drop-off point
-                          </label>
-                          <PlaceAutocomplete
-                            placeholder="Where do you want to get off?"
-                            value={dropText}
-                            onChange={(t) => {
-                              setDropText(t);
-                              setDrop(null);
-                            }}
-                            onSelect={({ label, coords }) => {
-                              setDropText(label);
-                              setDrop({ label, lat: coords.lat, lng: coords.lng });
-                            }}
-                            className="w-full px-4 py-2.5 border rounded-lg focus:outline-none focus:ring-2 focus:ring-primary"
-                          />
-                        </div>
-                        <p className="text-xs text-muted-foreground">
-                          Optional — lets the driver pick you up along their route.
-                        </p>
-                      </div>
-
-                      {/* Passenger selector */}
-                      <div className="flex items-center justify-between mb-5">
-                        <span className="text-sm font-medium">Passengers</span>
-                        <div className="flex items-center gap-4">
+                {/* Confirmed */}
+                {myAccepted > 0 && (
+                  <div className="border-b border-border p-5 sm:p-6">
+                    <span className={tagCls("go")}>
+                      <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                      Confirmed
+                    </span>
+                    <p className="mt-3 text-lg font-extrabold">
+                      You're in — {myAccepted} {myAccepted === 1 ? "seat" : "seats"} booked
+                    </p>
+                    <p className="mt-1 text-sm text-ink-2/80">
+                      The driver accepted your request.
+                    </p>
+                    {myAccepted > 1 && (
+                      <div className="mt-4 flex items-center justify-between">
+                        <span className="text-sm font-bold">Seats to cancel</span>
+                        <div className="flex items-center gap-3">
                           <button
                             type="button"
-                            onClick={() => setPassengers((n) => Math.max(1, n - 1))}
-                            disabled={passengers <= 1}
-                            aria-label="Remove passenger"
-                            className="w-9 h-9 rounded-full border border-primary flex items-center justify-center hover:bg-primary/10 transition-colors disabled:opacity-40"
+                            onClick={() => setCancelCount((n) => Math.max(1, n - 1))}
+                            disabled={cancelCount <= 1}
+                            aria-label="Cancel fewer seats"
+                            className={stepBtn}
                           >
-                            <Minus className="w-4 h-4" />
+                            <Minus className="h-4 w-4" strokeWidth={3} />
                           </button>
-                          <span className="w-6 text-center font-semibold text-lg">
-                            {Math.min(passengers, maxRequestable)}
+                          <span className="w-6 text-center tnum text-xl font-bold ">
+                            {Math.min(cancelCount, myAccepted)}
                           </span>
                           <button
                             type="button"
-                            onClick={() => setPassengers((n) => Math.min(maxRequestable, n + 1))}
-                            disabled={passengers >= maxRequestable}
-                            aria-label="Add passenger"
-                            className="w-9 h-9 rounded-full border border-primary flex items-center justify-center hover:bg-primary/10 transition-colors disabled:opacity-40"
+                            onClick={() => setCancelCount((n) => Math.min(myAccepted, n + 1))}
+                            disabled={cancelCount >= myAccepted}
+                            aria-label="Cancel more seats"
+                            className={stepBtn}
                           >
-                            <Plus className="w-4 h-4" />
+                            <Plus className="h-4 w-4" strokeWidth={3} />
                           </button>
                         </div>
                       </div>
+                    )}
+                    <button
+                      onClick={() =>
+                        handleCancelMyBooking(
+                          myAccepted === 1 ? 1 : Math.min(cancelCount, myAccepted),
+                          "accepted"
+                        )
+                      }
+                      className={`${btn("danger", "sm")} mt-4`}
+                    >
+                      {myAccepted === 1
+                        ? "Cancel booking"
+                        : cancelCount >= myAccepted
+                          ? "Cancel all seats"
+                          : `Cancel ${cancelCount} ${cancelCount === 1 ? "seat" : "seats"}`}
+                    </button>
+                  </div>
+                )}
 
-                      <div className="flex justify-between border-t border-border py-3 mb-6">
-                        <span className="font-semibold">Seats requested</span>
-                        <span className="font-bold text-lg">
+                {/* Request form */}
+                {maxRequestable <= 0 ? (
+                  <div className="p-5 sm:p-6">
+                    <button disabled className={`${btn("secondary", "lg")} w-full`}>
+                      {isFull ? "Fully booked" : "Request limit reached"}
+                    </button>
+                    <p className="mt-3 text-center text-sm text-muted-foreground">
+                      {isFull
+                        ? mySeats === 0
+                          ? "Every seat on this ride is taken."
+                          : "You hold the last seats on this ride."
+                        : "You've asked for every free seat. Withdraw a request to change it."}
+                    </p>
+                  </div>
+                ) : mySeats > 0 && !wantMore ? (
+                  // Already booked: keep the panel about *your* seat; asking
+                  // for another is a rarer case, one tap away.
+                  <div className="px-5 py-4 sm:px-6">
+                    <button type="button" onClick={() => setWantMore(true)} className={link}>
+                      Need another seat?
+                    </button>
+                  </div>
+                ) : (
+                  <div className="p-5 sm:p-6">
+                    <h2 className="text-xl">{mySeats > 0 ? "Request more seats" : "Ask for a seat"}</h2>
+                    <p className="mt-1 text-sm text-muted-foreground">
+                      The driver reviews every request.
+                    </p>
+
+                    <div className="mt-5 flex items-center justify-between rounded-md border border-border p-3">
+                      <span className="font-bold">Seats</span>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => setPassengers((n) => Math.max(1, n - 1))}
+                          disabled={passengers <= 1}
+                          aria-label="Remove passenger"
+                          className={stepBtn}
+                        >
+                          <Minus className="h-4 w-4" strokeWidth={3} />
+                        </button>
+                        <span className="w-6 text-center tnum text-xl font-bold ">
                           {Math.min(passengers, maxRequestable)}
                         </span>
+                        <button
+                          type="button"
+                          onClick={() => setPassengers((n) => Math.min(maxRequestable, n + 1))}
+                          disabled={passengers >= maxRequestable}
+                          aria-label="Add passenger"
+                          className={stepBtn}
+                        >
+                          <Plus className="h-4 w-4" strokeWidth={3} />
+                        </button>
                       </div>
+                    </div>
 
-                      <button
-                        onClick={handleRequest}
-                        disabled={booking}
-                        className={`${btn("primary", "lg")} w-full mb-3`}
-                      >
-                        {booking ? "Sending request…" : "Request to join"}
-                      </button>
-
-                      <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
-                        <Shield className="w-4 h-4" />
-                        <span>The driver reviews and confirms your seat</span>
+                    <div className="mt-4 space-y-3">
+                      <div>
+                        <label className={label}>
+                          Pickup point <span className="font-normal text-muted-foreground">(optional)</span>
+                        </label>
+                        <PlaceAutocomplete
+                          placeholder="Where should the driver pick you up?"
+                          value={pickupText}
+                          onChange={(t) => {
+                            setPickupText(t);
+                            setPickup(null);
+                          }}
+                          onSelect={({ label, coords }) => {
+                            setPickupText(label);
+                            setPickup({ label, lat: coords.lat, lng: coords.lng });
+                          }}
+                          className={field}
+                        />
                       </div>
-                    </>
-                  )}
-                </>
-              )}
-            </div>
-          </div>
+                      <div>
+                        <label className={label}>
+                          Drop-off point <span className="font-normal text-muted-foreground">(optional)</span>
+                        </label>
+                        <PlaceAutocomplete
+                          placeholder="Where do you want to get off?"
+                          value={dropText}
+                          onChange={(t) => {
+                            setDropText(t);
+                            setDrop(null);
+                          }}
+                          onSelect={({ label, coords }) => {
+                            setDropText(label);
+                            setDrop({ label, lat: coords.lat, lng: coords.lng });
+                          }}
+                          className={field}
+                        />
+                      </div>
+                    </div>
 
-          {/* Route map — this ride's path + any rider pickup points (private) */}
-          {ride.route && ride.route.length > 1 && (
-            <div className="bg-card border border-primary rounded-xl p-4">
-              <p className="font-medium mb-3 flex items-center gap-2">
-                <MapPin className="w-5 h-5 text-primary" />
-                Route
-                {pickupStops.length > 0 && (
-                  <span className="text-sm font-normal text-muted-foreground">
-                    · {pickupStops.length} pickup {pickupStops.length === 1 ? "point" : "points"}
-                  </span>
+                    <button
+                      onClick={handleRequest}
+                      disabled={booking}
+                      className={`${btn("primary", "lg")} mt-5 w-full`}
+                    >
+                      {booking
+                        ? "Sending request…"
+                        : `Request ${Math.min(passengers, maxRequestable)} ${
+                            Math.min(passengers, maxRequestable) === 1 ? "seat" : "seats"
+                          }`}
+                    </button>
+                    <p className="mt-3 flex items-center justify-center gap-1.5 text-xs text-muted-foreground">
+                      <Shield className="h-3.5 w-3.5" />
+                      Free for members · earns you 1 point when completed
+                    </p>
+                  </div>
                 )}
-              </p>
-              <Suspense
-                fallback={<div className="h-[320px] w-full rounded-xl bg-muted animate-pulse" />}
-              >
-                <RideRouteMap route={ride.route} pickups={pickupStops} />
-              </Suspense>
-            </div>
-          )}
-
-          {/* Driver card */}
-          <div className="bg-card border border-primary rounded-xl p-6">
-            <h2 className="font-semibold text-lg mb-4">About the driver</h2>
-            <div className="flex items-center justify-between gap-4">
-              <div className="flex items-center gap-4 min-w-0">
-                <Avatar src={ride.driver.avatar} name={ride.driver.name} className="w-16 h-16" />
-                <h3 className="font-semibold text-lg truncate">{ride.driver.name}</h3>
               </div>
-              <a
-                href={`tel:${(driverPhone || FALLBACK_PHONE).replace(/[^+\d]/g, "")}`}
-                aria-label="Call driver"
-                className="w-12 h-12 rounded-full bg-primary flex items-center justify-center shrink-0 hover:bg-primary/90 transition-colors"
-              >
-                <Phone className="w-5 h-5 text-primary-foreground" />
-              </a>
-            </div>
+            )}
           </div>
-        </div>
+        </aside>
       </div>
     </div>
   );

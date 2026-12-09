@@ -33,12 +33,35 @@ function isIOS(): boolean {
   return iOSDevice || iPadOS;
 }
 
+// "Not now" (or cancelling the browser's install dialog) hides the offer for
+// two weeks on this device, instead of only until the next page load.
+const SNOOZE_KEY = "cacommute-install-snoozed-until";
+const SNOOZE_DAYS = 14;
+
+function isSnoozed(): boolean {
+  try {
+    return Date.now() < Number(localStorage.getItem(SNOOZE_KEY) || 0);
+  } catch {
+    return false;
+  }
+}
+
+function snooze() {
+  try {
+    localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_DAYS * 24 * 60 * 60 * 1000));
+  } catch {
+    /* private mode: it just shows again next visit */
+  }
+}
+
 export function InstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
   const [showIOSHelp, setShowIOSHelp] = useState(false);
-  // Dismissal lives only in component state: it resets on a full page load
-  // (i.e. the next visit), which is exactly the "offer every visit" behaviour.
-  const [dismissed, setDismissed] = useState(false);
+  const [dismissed, setDismissed] = useState(isSnoozed);
+  const notNow = () => {
+    snooze();
+    setDismissed(true);
+  };
   const [installed, setInstalled] = useState(isRunningInstalled);
 
   // Show the iOS banner only when not already installed and on an iOS device.
@@ -81,6 +104,7 @@ export function InstallPrompt() {
     // A prompt can only be used once — drop it either way.
     setDeferredPrompt(null);
     if (outcome === "accepted") setInstalled(true);
+    else notNow();
   };
 
   if (installed || dismissed) return null;
@@ -91,18 +115,17 @@ export function InstallPrompt() {
   return (
     <>
       <div className="fixed inset-x-0 bottom-0 z-50 p-4 sm:inset-x-auto sm:right-4 sm:bottom-4 sm:max-w-sm">
-        <div className="flex items-start gap-3 rounded-xl border border-border bg-card p-4 shadow-lg">
+        <div className="flex items-start gap-3 rounded-lg border-2 border-ink bg-card p-4 shadow-[0_18px_40px_-20px_rgba(0,0,0,0.5)]">
           <img
             src="/logo.png"
             alt="CACommute"
-            className="h-11 w-11 shrink-0 rounded-lg object-cover"
+            className="h-11 w-11 shrink-0 rounded-md object-cover"
           />
 
           <div className="min-w-0 flex-1">
-            <p className="font-semibold text-foreground">Install CACommute</p>
+            <p className="font-extrabold text-ink">Add CACommute to your phone</p>
             <p className="mt-0.5 text-sm text-muted-foreground">
-              Add the app to your device for faster access and an offline-ready,
-              full-screen experience.
+              Opens full-screen from your home screen, like any other app.
             </p>
 
             <div className="mt-3 flex items-center gap-2">
@@ -124,7 +147,7 @@ export function InstallPrompt() {
                 </button>
               )}
               <button
-                onClick={() => setDismissed(true)}
+                onClick={notNow}
                 className={btn("ghost", "sm")}
               >
                 Not now
@@ -133,7 +156,7 @@ export function InstallPrompt() {
           </div>
 
           <button
-            onClick={() => setDismissed(true)}
+            onClick={notNow}
             aria-label="Dismiss install prompt"
             className="shrink-0 rounded-md p-1 text-muted-foreground hover:text-foreground"
           >
@@ -145,15 +168,15 @@ export function InstallPrompt() {
       {/* iOS Safari: no programmatic install, so walk the user through the steps. */}
       {showIOSHelp && (
         <div
-          className="fixed inset-0 z-[60] flex items-end justify-center bg-black/50 p-4 sm:items-center"
+          className="fixed inset-0 z-[60] flex items-end justify-center bg-ink/70 p-4 sm:items-center"
           onClick={() => setShowIOSHelp(false)}
         >
           <div
-            className="w-full max-w-sm rounded-xl border border-border bg-card p-5 shadow-xl"
+            className="w-full max-w-sm rounded-lg border-2 border-ink bg-card p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-center justify-between">
-              <p className="font-semibold text-foreground">Install on iPhone / iPad</p>
+              <p className="font-extrabold text-ink">Install on iPhone / iPad</p>
               <button
                 onClick={() => setShowIOSHelp(false)}
                 aria-label="Close"
@@ -164,7 +187,7 @@ export function InstallPrompt() {
             </div>
             <ol className="mt-4 space-y-3 text-sm text-foreground">
               <li className="flex items-center gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-ink bg-sign text-xs font-black text-ink">
                   1
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -173,7 +196,7 @@ export function InstallPrompt() {
                 </span>
               </li>
               <li className="flex items-center gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-ink bg-sign text-xs font-black text-ink">
                   2
                 </span>
                 <span className="flex items-center gap-1.5">
@@ -182,7 +205,7 @@ export function InstallPrompt() {
                 </span>
               </li>
               <li className="flex items-center gap-3">
-                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary text-xs font-semibold text-primary-foreground">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-ink bg-sign text-xs font-black text-ink">
                   3
                 </span>
                 <span>
