@@ -145,59 +145,84 @@ export function Home() {
       {/* No overflow-hidden here: the search bar's calendar and address
           dropdowns must be able to hang below the band. The decoration gets
           its own clipping box instead. */}
-      <section className="asphalt relative z-10">
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          {/* A faint road edge running down the right side — decoration only */}
-          <div className="absolute -right-24 top-0 hidden h-full w-[420px] skew-x-[-14deg] border-l-[3px] border-white/[0.06] lg:block">
-            <div className="lane-v absolute left-[46%] top-0 h-full !w-[5px] opacity-25" />
-          </div>
+      <section className="relative z-10 bg-asphalt text-paper lg:flex lg:min-h-[max(620px,min(56.25vw,100svh-64px))] lg:flex-col">
+        {/* The whole photo is always shown: above the text on small screens,
+            behind it on desktop. There it is as tall as the hero and sits on
+            the right; a blurred copy fills any space left over. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none relative aspect-video overflow-hidden lg:absolute lg:inset-0 lg:aspect-auto"
+        >
+          <img
+            src="/hero-1280.webp"
+            alt=""
+            className="absolute inset-0 hidden h-full w-full scale-110 object-cover object-left blur-2xl lg:block"
+          />
+          <img
+            src="/hero-2560.webp"
+            srcSet="/hero-1280.webp 1280w, /hero-2560.webp 2560w"
+            sizes="100vw"
+            alt=""
+            fetchPriority="high"
+            className="absolute right-0 top-0 h-full w-full object-cover lg:w-auto lg:max-w-none lg:[mask-image:linear-gradient(to_right,transparent,black_14%)]"
+          />
+          {/* Shade so the headline stays readable over the bright sky */}
+          <div className="absolute inset-0 hidden bg-gradient-to-r from-asphalt/90 via-asphalt/65 via-40% to-transparent to-75% lg:block" />
         </div>
 
-        <div className={`${wrap} relative ${user ? "pt-10 pb-10 md:pt-14" : "pt-14 pb-14 md:pt-24 md:pb-20"}`}>
-          {user ? (
-            <div className="mb-8 flex flex-col gap-2 md:mb-10">
-              <p className="tnum text-[13px] font-bold text-white/50">
-                {relativeDay(todayStr)} · {points} {points === 1 ? "point" : "points"} earned
-              </p>
-              <h1 className="text-4xl font-black tracking-[-0.04em] text-paper sm:text-5xl">
-                {greeting()}, <span className="text-sign">{firstName}.</span>
-              </h1>
-              <p className="text-lg text-white/60">Where are you headed?</p>
-            </div>
-          ) : (
-            <div className="mb-10 max-w-3xl md:mb-14">
-              <p className="mb-6 inline-flex items-center gap-2.5 tnum text-[13px] font-bold text-white/55">
-                <span className="diamond" aria-hidden="true" />
-                For ICAI members · Vadodara
-              </p>
-              <h1 className="text-[44px] font-black leading-[0.95] tracking-[-0.045em] text-paper sm:text-6xl md:text-[84px]">
-                Same road.
-                <br />
-                <span className="text-sign">Share the seat.</span>
-              </h1>
-              <p className="mt-6 max-w-xl text-lg text-white/65 md:text-xl">
-                Offer the empty seats on trips you already make — to the office, a client, the
-                branch — or ride along with a fellow CA. No fares. Every completed trip earns
-                reward points.
-              </p>
-            </div>
-          )}
-
-          <SearchBar variant="hero" />
-
-          <div className="mt-5 flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
-            <Link to="/publish" className={btn("inverse", "sm")}>
-              <Plus className="h-4 w-4" strokeWidth={2.75} />
-              Offer a ride instead
-            </Link>
-            {!loadingRides && featuredRides.length > 0 && (
-              <a href="#rides-leaving-soon" className="tnum text-white/55 hover:text-sign">
-                {featuredRides.length} {featuredRides.length === 1 ? "ride" : "rides"} leaving soon ↓
-              </a>
+        <div
+          className={`${wrap} relative w-full pt-8 pb-10 lg:flex lg:flex-1 lg:flex-col lg:pb-7 ${user ? "lg:pt-8" : "lg:pt-12"}`}
+        >
+          {/* The signed-in greeting is short, so it sits midway between the top
+              of the hero and the search bar. */}
+          <div className={user ? "lg:my-auto" : ""}>
+            {user ? (
+              <div className="mb-6 flex flex-col gap-2">
+                <p className="tnum text-[13px] font-bold text-white/75">
+                  {relativeDay(todayStr)} · {points} {points === 1 ? "point" : "points"} earned
+                </p>
+                <h1 className="text-4xl font-black tracking-[-0.04em] text-paper sm:text-5xl">
+                  {greeting()}, <span className="text-sign">{firstName}.</span>
+                </h1>
+                <p className="text-lg text-white/85">Where are you headed?</p>
+              </div>
+            ) : (
+              <div className="mb-6 max-w-3xl">
+                <p className="mb-6 inline-flex items-center gap-2.5 tnum text-[13px] font-bold text-white/75">
+                  <span className="diamond" aria-hidden="true" />
+                  For ICAI members · Vadodara
+                </p>
+                <h1 className="text-[44px] font-black leading-[0.95] tracking-[-0.045em] text-paper sm:text-6xl md:text-[84px]">
+                  Same road.
+                  <br />
+                  <span className="text-sign">Share the seat.</span>
+                </h1>
+                <p className="mt-6 max-w-xl text-lg text-white/85 md:text-xl">
+                  Offer the empty seats on trips you already make — to the office, a client, the
+                  branch — or ride along with a fellow CA. No fares. Every completed trip earns
+                  reward points.
+                </p>
+              </div>
             )}
+
+            <div className="flex flex-wrap items-center gap-x-6 gap-y-3 text-sm">
+              <Link to="/publish" className={btn("inverse", "sm")}>
+                <Plus className="h-4 w-4" strokeWidth={2.75} />
+                Offer a ride instead
+              </Link>
+              {!loadingRides && featuredRides.length > 0 && (
+                <a href="#rides-leaving-soon" className="tnum text-white/55 hover:text-sign">
+                  {featuredRides.length} {featuredRides.length === 1 ? "ride" : "rides"} leaving soon ↓
+                </a>
+              )}
+            </div>
+          </div>
+
+          {/* Along the bottom on desktop, below the passengers' faces */}
+          <div className={`mt-8 lg:pt-8 ${user ? "lg:mt-0" : "lg:mt-auto"}`}>
+            <SearchBar variant="hero" />
           </div>
         </div>
-        <div className="lane" aria-hidden="true" />
       </section>
 
       {/* ───────────── Member dashboard ───────────── */}
