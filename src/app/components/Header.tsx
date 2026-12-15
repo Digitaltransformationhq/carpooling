@@ -66,17 +66,17 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-50 bg-paper/95 backdrop-blur-md border-b border-border">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-8 px-4 sm:px-6 lg:px-8">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-8 px-4 sm:px-6 md:grid md:grid-cols-[minmax(max-content,1fr)_auto_minmax(max-content,1fr)] md:gap-4 lg:gap-8 lg:px-8">
         {/* Wordmark */}
-        <Link to="/" className="flex items-center gap-2.5 shrink-0" aria-label="CACommute home">
+        <Link to="/" className="flex items-center gap-2.5 shrink-0 md:justify-self-start" aria-label="CACommute home">
           <img src="/logo.png" alt="" className="h-8 w-8 rounded-md object-cover" />
           <span className="text-[20px] leading-none tracking-[-0.015em] text-ink">
             <span className="font-black">CA</span><span className="font-medium">Commute</span>
           </span>
         </Link>
 
-        {/* Desktop nav */}
-        <nav className="hidden md:flex items-center gap-6" aria-label="Main">
+        {/* Desktop nav — equal side columns keep it centred on the page */}
+        <nav className="hidden md:flex items-center gap-3 whitespace-nowrap lg:gap-6" aria-label="Main">
           {links.map((l) => (
             <NavLink key={l.to} to={l.to} className={navLinkClass}>
               {l.label}
@@ -88,7 +88,7 @@ export function Header() {
         <div className="ml-auto hidden md:flex items-center gap-3">
           {user ? (
             <>
-              <Link to="/publish" className={btn("primary", "sm")}>
+              <Link to="/publish" className={`${btn("primary", "sm")} max-lg:hidden`}>
                 <Plus className="h-4 w-4" strokeWidth={2.75} />
                 Offer a ride
               </Link>
@@ -97,13 +97,13 @@ export function Header() {
                 to="/account"
                 title="Your account"
                 className={({ isActive }) =>
-                  `flex items-center gap-2 rounded-md py-1 pl-1 pr-2.5 transition-colors ${
+                  `flex items-center gap-2 rounded-md py-1 pl-1 pr-1 lg:pr-2.5 transition-colors ${
                     isActive ? "bg-ink text-paper" : "hover:bg-accent"
                   }`
                 }
               >
                 <Avatar src={profile?.avatar_url} name={displayName} className="h-7 w-7" />
-                <span className="max-w-[7rem] truncate text-sm font-bold">{firstName}</span>
+                <span className="max-w-[7rem] truncate text-sm font-bold max-lg:hidden">{firstName}</span>
               </NavLink>
             </>
           ) : (
